@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scoping Studio</title>
+<meta name="claude:search" content="Scoping Studio is a project workspace for drafting the scoping sections of a Salesforce implementation proposal. You keep one project per client, paste scoping notes, upload client documents (PDF, PowerPoint, Word, Excel), and generate Solution Design, Engagement Pillars, and Assumptions and Out of Scope with a gap list. Dark navy and soft blue consulting style; also called a proposal scoping tool or SOW drafting assistant.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#13294B;--soft:#77B0CC;--orange:#DC6732;--slate:#32556C;--mid:#568CA8;--mist:#C5CFD7;--bg:#F0F3F6;--line:#D5DDE5;--white:#fff}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Montserrat',system-ui,-apple-system,Segoe UI,sans-serif;color:var(--navy);background:var(--bg);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:292px minmax(0,1fr);min-height:100vh}
+/* sidebar */
+.side{background:var(--navy);color:#fff;padding:22px 14px 18px;position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.brand small{display:block;font-size:10.5px;letter-spacing:.18em;font-weight:700;color:var(--soft);text-transform:uppercase}
+.brand b{display:block;font-size:21px;font-weight:800;letter-spacing:-.01em;margin-top:2px}
+.side .newbtn{background:var(--soft);color:var(--navy);border:0;border-radius:8px;padding:10px 12px;font-weight:700;cursor:pointer}
+.side .newbtn:hover{background:#8fc0d8}
+.plist{display:flex;flex-direction:column;gap:4px;flex:1;min-height:0}
+.pitem{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 11px;border-radius:8px;border-left:3px solid transparent;display:block}
+.pitem:hover{background:rgba(255,255,255,.07)}
+.pitem:focus-visible{outline:2px solid var(--soft)}
+.pitem.on{background:rgba(255,255,255,.12);border-left-color:var(--soft)}
+.pitem .n{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pitem .s{font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pitem .st{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:700;margin-top:2px}
+.sidefoot{font-size:12px;color:var(--mist);border-top:1px solid rgba(255,255,255,.14);padding-top:12px}
+.sidefoot .tag{color:#fff;font-weight:700;margin-top:6px;display:block}
+.sidefoot button{all:unset;cursor:pointer;color:var(--soft);text-decoration:underline;margin-right:12px}
+/* main */
+main{min-width:0}
+.top{background:#fff;border-bottom:1px solid var(--line);padding:18px 32px 0;position:sticky;top:0;z-index:5}
+.top h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.top .sub{color:var(--slate);font-size:13px;margin-top:2px;max-width:900px}
+.toprow{display:flex;gap:16px;align-items:flex-start;justify-content:space-between}
+.savest{font-size:12px;color:var(--slate);white-space:nowrap;padding-top:6px}
+.savest.err{color:#9a3412;font-weight:700}
+.savest button{all:unset;cursor:pointer;text-decoration:underline;margin-left:6px}
+.tabs{display:flex;gap:6px;margin-top:12px}
+.tab{all:unset;cursor:pointer;padding:10px 16px;font-weight:600;color:var(--slate);border-bottom:3px solid transparent}
+.tab:hover{color:var(--navy)}
+.tab:focus-visible{outline:2px solid var(--soft)}
+.tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
+.page{padding:26px 32px 80px;max-width:1120px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:18px}
+.card h2{margin:0 0 4px;font-size:16px;font-weight:800}
+.card .hint{color:var(--slate);font-size:12.5px;margin:0 0 12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label.l{display:block;font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--slate);margin-bottom:5px}
+input[type=text],textarea,select{width:100%;border:1px solid var(--mist);border-radius:8px;padding:10px 12px;background:#fff}
+textarea{resize:vertical;line-height:1.55}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--soft);outline-offset:0;border-color:var(--mid)}
+.err-msg{color:#9a3412;font-weight:600;font-size:12.5px;margin-top:5px}
+.field-err input,.field-err textarea{border-color:var(--orange)}
+.btn{border:1px solid var(--navy);background:#fff;color:var(--navy);border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:13px}
+.btn:hover{background:var(--bg)}
+.btn:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+.btn.primary{background:var(--orange);border-color:var(--orange);color:var(--navy)}
+.btn.primary:hover{background:#e47a49}
+.btn.dark{background:var(--navy);color:#fff}
+.btn.dark:hover{background:var(--slate)}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--slate);text-decoration:underline}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.muted{color:var(--slate)}
+.small{font-size:12px}
+/* dropzone / files */
+.drop{border:2px dashed var(--mist);border-radius:12px;padding:22px;text-align:center;color:var(--slate);background:var(--bg);cursor:pointer}
+.drop.over,.drop:hover{border-color:var(--mid);background:#e6eef3}
+.drop b{color:var(--navy)}
+.file{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;background:#fff}
+.file .fh{display:flex;gap:10px;align-items:center}
+.badge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:var(--navy);color:#fff;border-radius:4px;padding:2px 7px}
+.badge.soft{background:rgba(119,176,204,.3);color:var(--navy)}
+.badge.warn{background:rgba(220,103,50,.16);color:#7c2d12}
+.file .nm{font-weight:700;word-break:break-all}
+.file input[type=text]{margin-top:8px;padding:7px 10px;font-size:13px}
+.preview{margin-top:8px;background:var(--bg);border-radius:8px;padding:10px;font-size:12px;max-height:180px;overflow:auto;white-space:pre-wrap;color:var(--slate)}
+.ready li{margin:3px 0;list-style:none}
+.ready ul{padding:0;margin:0}
+.ck{display:inline-block;width:18px;font-weight:800}
+.ck.ok{color:#15803d}.ck.no{color:var(--orange)}
+/* generation */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}
+.step{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;font-size:12.5px}
+.step b{display:block;font-size:12.5px}
+.step.active{border-color:var(--mid);box-shadow:0 0 0 2px rgba(119,176,204,.35)}
+.step.done{background:#eaf3f7}
+.step.fail{border-color:var(--orange)}
+.bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:35%;background:var(--soft);animation:slide 1.2s infinite ease-in-out}
+@keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+.banner{border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--soft)}
+.banner.warn{border-left-color:var(--orange)}
+/* draft doc */
+.sec{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:22px;overflow:hidden}
+.sechead{background:var(--navy);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:12px}
+.sechead .k{font-size:11px;letter-spacing:.16em;font-weight:700;color:var(--soft);text-transform:uppercase}
+.sechead h2{margin:0;font-size:18px;font-weight:800}
+.sechead .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.sechead .btn:hover{background:rgba(255,255,255,.12)}
+.secbody{padding:22px 24px}
+.blk{margin:0 0 22px}
+.blk>h3{margin:0 0 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mid);font-weight:800}
+.ed{border-radius:6px;padding:3px 6px;margin:-3px -6px;cursor:text;outline-offset:1px}
+.ed:hover{background:rgba(119,176,204,.14)}
+.ed:focus-visible{outline:2px solid var(--soft)}
+.ed p{margin:0 0 .7em}.ed p:last-child{margin-bottom:0}
+.ed ul{margin:0 0 .5em;padding-left:20px}
+.ed .ph{color:#7a8da0;font-style:italic}
+.ed-in{width:100%;border:1px solid var(--mid);border-radius:6px;padding:8px 10px;background:#fff;line-height:1.55}
+.gap{background:rgba(220,103,50,.14);border-bottom:2px solid var(--orange);border-radius:3px;padding:0 3px;font-weight:600}
+.tagtxt{background:var(--navy);color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;letter-spacing:.04em}
+.chipbtn{all:unset;cursor:pointer;background:var(--navy);color:#fff;border-radius:4px;padding:1px 7px;font-size:10.5px;font-weight:800;letter-spacing:.06em;margin-right:8px;vertical-align:1px}
+.chipbtn:hover{background:var(--orange);color:var(--navy)}
+.chipbtn:focus-visible{outline:2px solid var(--soft)}
+.dps{display:grid;gap:10px}
+.dp{border-left:3px solid var(--soft);background:var(--bg);border-radius:0 8px 8px 0;padding:10px 14px;position:relative}
+.dp b{display:block}
+.x{all:unset;cursor:pointer;color:var(--slate);font-weight:800;padding:2px 7px;border-radius:5px;line-height:1}
+.x:hover{background:rgba(220,103,50,.15);color:#7c2d12}
+.x:focus-visible{outline:2px solid var(--soft)}
+table.flows{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+table.flows th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--slate);padding:6px 8px;border-bottom:2px solid var(--navy)}
+table.flows td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.diag{border:1px solid var(--line);border-radius:10px;padding:14px;background:#fff;overflow:auto;text-align:center}
+.diag svg{max-width:100%;height:auto}
+.diag-err{color:#9a3412;font-size:12.5px;text-align:left}
+details>summary{cursor:pointer;font-weight:700;color:var(--slate);font-size:12.5px;margin-top:8px}
+details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;margin-top:8px}
+.glos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.glos span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px}
+.glos span i{color:var(--slate);font-style:normal}
+/* pillars */
+.pillars{display:grid;gap:14px}
+.pillar{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ph-head{display:grid;grid-template-columns:48px 1fr;gap:14px;padding:16px 18px;align-items:start}
+.num{width:44px;height:44px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center}
+.ptitle{font-size:18px;font-weight:800;letter-spacing:-.01em}
+.pdesc{margin-top:4px}
+.pmeta{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.wc{font-size:11px;font-weight:700;border-radius:999px;padding:1px 9px;background:#e4efe7;color:#166534}
+.wc.bad{background:rgba(220,103,50,.16);color:#7c2d12}
+.trace{font-size:11.5px;color:var(--slate)}
+.tilebar{border-top:1px solid var(--line);background:var(--bg);padding:8px 18px}
+.tilebar button.tg{all:unset;cursor:pointer;font-weight:700;font-size:12.5px;color:var(--slate)}
+.tilebar button.tg:focus-visible{outline:2px solid var(--soft)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:12px 18px 16px;background:var(--bg)}
+.tile{background:#fff;border:1px solid var(--line);border-left:3px solid var(--soft);border-radius:8px;padding:8px 10px;font-weight:600;font-size:13px;color:var(--slate);display:flex;gap:6px;align-items:flex-start;justify-content:space-between}
+.tile .ed{flex:1}
+.tile.bad{border-left-color:var(--orange)}
+/* s3 */
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cat{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.cat h4{margin:0 0 8px;font-size:13.5px;font-weight:800}
+.li{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px dashed var(--line)}
+.li:first-of-type{border-top:0}
+.li .ed{flex:1}
+.oos .li .ed{flex:1}
+.pathn{font-size:12px;color:var(--slate);margin-top:2px}
+/* wrapup */
+.wrap h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.grow{display:grid;gap:8px}
+.gi{border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:0 8px 8px 0;padding:8px 12px;background:#fff}
+.gi .loc{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);font-weight:700}
+.rk{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
+/* modal / toast */
+.ov{position:fixed;inset:0;background:rgba(19,41,75,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal{background:#fff;border-radius:14px;max-width:560px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.3);max-height:90vh;overflow:auto}
+.modal h2{margin:0 0 8px;font-size:18px;font-weight:800}
+.choices{display:grid;gap:10px;margin:14px 0}
+.choice{all:unset;box-sizing:border-box;cursor:pointer;border:2px solid var(--line);border-radius:10px;padding:12px 14px;display:block}
+.choice:hover,.choice:focus-visible{border-color:var(--mid);background:var(--bg)}
+.choice b{display:block}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--navy);color:#fff;border-radius:10px;padding:11px 16px;z-index:60;font-weight:600;max-width:380px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.empty{text-align:center;padding:70px 20px;color:var(--slate)}
+.empty h2{color:var(--navy);margin:0 0 6px}
+.tbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.prow{border-radius:8px;border-left:3px solid transparent;display:flex;align-items:center}
+.prow:hover{background:rgba(255,255,255,.07)}
+.prow.on{background:rgba(255,255,255,.13);border-left-color:var(--soft)}
+.prow .pitem{flex:1;min-width:0}
+.prow .pitem:hover{background:none}
+.pdel{all:unset;cursor:pointer;opacity:0;padding:4px 9px;margin-right:4px;color:var(--mist);font-weight:800;border-radius:6px}
+.prow:hover .pdel,.pdel:focus-visible{opacity:1}
+.pdel:hover{color:#fff;background:rgba(220,103,50,.45)}
+.pdel:focus-visible{outline:2px solid var(--soft)}
+.pgroup{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--soft);text-transform:uppercase;padding:12px 11px 3px}
+.sidesearch{width:100%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;border-radius:8px;padding:8px 11px;font-size:13px}
+.sidesearch::placeholder{color:var(--mist)}
+.sidesearch:focus{outline:2px solid var(--soft);border-color:transparent}
+.side{background:#fff;color:var(--navy);border-right:1px solid var(--line);padding:12px 10px;gap:6px}
+.sidehead{display:flex;align-items:center;gap:6px}
+.sidetoggle{all:unset;cursor:pointer;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--slate);font-size:18px;flex:none}
+.sidetoggle:hover{background:#EEF2F5}
+.sidetoggle:focus-visible{outline:2px solid var(--soft)}
+.brand small{color:var(--mid);font-size:9.5px}
+.brand b{font-size:16px}
+.side .newbtn{background:transparent;color:var(--navy);text-align:left;padding:8px 10px;border-radius:8px;font-weight:600;display:flex;align-items:center;gap:10px}
+.side .newbtn:hover{background:#EEF2F5}
+.newbtn .ic{width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;flex:none}
+.side .sidesearch{border:0;background:#EEF2F5;color:var(--navy)}
+.sidesearch::placeholder{color:var(--slate)}
+.sidesearch:focus{outline:2px solid var(--soft)}
+.pgroup{color:var(--slate);font-weight:600;letter-spacing:0;text-transform:none;font-size:12px;padding:14px 10px 4px}
+.prow{border-left:0}
+.prow:hover{background:#EEF2F5}
+.prow.on{background:#E3EAF0}
+.pitem{padding:8px 10px}
+.pitem .n{font-weight:500;font-size:13.5px}
+.pitem .s{display:none}
+.pdel{color:var(--slate)}
+.pdel:hover{color:var(--navy);background:#D5DDE5}
+.sidefoot{color:var(--slate);border-top:1px solid var(--line)}
+.sidefoot button{color:var(--mid)}
+.app.collapsed{grid-template-columns:56px minmax(0,1fr)}
+.app.collapsed .brand,.app.collapsed .lbl,.app.collapsed .sidesearch,.app.collapsed .plist,.app.collapsed .sidefoot{display:none}
+.app.collapsed .side{padding:12px 10px;align-items:center}
+.app.collapsed .side .newbtn{padding:4px}
+.proj #w-customer{grid-column:1;grid-row:1}
+.proj .w-web{grid-column:1;grid-row:2}
+.proj #w-impl{grid-column:2;grid-row:1 / span 2;display:flex;flex-direction:column}
+.proj #w-impl textarea{flex:1;min-height:130px}
+.btn,.tab,.chipbtn,.choice b,.newbtn .lbl{white-space:nowrap}
+.btn,.tab,.chipbtn,.x{flex:none}
+.file .fh{flex-wrap:wrap}
+.file .nm{min-width:0;overflow-wrap:anywhere}
+.pitem .n{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}
+.tabs{flex-wrap:wrap}
+.btn,.tab,.newbtn .lbl,.tilebar .tg,.sidefoot button,.x,.drop b,.choice b{text-transform:capitalize}
+@media(max-width:900px){.proj #w-customer,.proj .w-web,.proj #w-impl{grid-column:1;grid-row:auto}}
+@media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto}.plist{max-height:220px;overflow:auto}.top{position:static;padding:14px 18px 0}.page{padding:18px}.grid2,.cats{grid-template-columns:1fr}.strip{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main>
+    <div class="top" id="top"></div>
+    <div class="page" id="page"></div>
+  </main>
+</div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+
+<script>
+'use strict';
+/* ============ utilities ============ */
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 16) : Math.random().toString(36).slice(2) + Date.now().toString(36));
+const S_ = x => typeof x === 'string' ? x : x == null ? '' : String(x);
+const A_ = x => Array.isArray(x) ? x : [];
+const T_ = x => Array.isArray(x) ? x.map(S_).join('\n') : S_(x);
+const wc = s => S_(s).replace(/\[GAP:[^\]]*\]/g, '').trim().split(/\s+/).filter(Boolean).length;
+const clone = o => JSON.parse(JSON.stringify(o));
+const fmtK = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return new Date(t).toLocaleDateString(); };
+function toast(msg, ms = 3200) {
+  const t = h('div', { class: 'toast', role: 'status' }, msg);
+  $('#toast-root').append(t); setTimeout(() => t.remove(), ms);
+}
+const loaded = {};
+function loadScript(src) {
+  return loaded[src] ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    s.onerror = () => { delete loaded[src]; rej(new Error('Could not load a required library (' + src.split('/').slice(-1)[0] + ').')); };
+    document.head.append(s);
+  });
+}
+function modal({ title, body, actions }) {
+  const close = () => ov.remove();
+  const ov = h('div', { class: 'ov', onclick: e => { if (e.target === ov) close(); } },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('h2', {}, title), body,
+      actions ? h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:14px' }, actions.map(a => h('button', { class: 'btn ' + (a.kind || ''), onclick: () => { if (a.onClick) { const r = a.onClick(); if (r === false) return; } close(); } }, a.label))) : null));
+  $('#modal-root').append(ov);
+  setTimeout(() => (ov.querySelector('input,textarea,.choice,.btn') || ov).focus(), 30);
+  return { close, el: ov };
+}
+async function copyText(text, okMsg) {
+  try { await navigator.clipboard.writeText(text); toast(okMsg || 'Copied'); }
+  catch (e) {
+    const ta = h('textarea', { rows: 12, readonly: true }); ta.value = text;
+    modal({ title: 'Copy manually', body: h('div', {}, h('p', { class: 'muted small' }, 'Your browser blocked clipboard access. Select all and copy.'), ta), actions: [{ label: 'Close' }] });
+    setTimeout(() => { ta.focus(); ta.select(); }, 50);
+  }
+}
+async function saveDownload(filename, text, mime) {
+  let dl = null;
+  try { dl = typeof claude !== 'undefined' ? await claude.use('downloads') : null; } catch (e) {}
+  if (!dl) return copyText(text, 'Downloads unavailable here — copied to clipboard instead');
+  try { await dl.save({ filename, data: new Blob([text], { type: mime }) }); }
+  catch (e1) {
+    try { await dl.save({ filename, data: text }); }
+    catch (e2) { toast('Download was declined or failed'); }
+  }
+}
+
+/* ============ storage ============ */
+function snapOnce(q) {
+  return new Promise((res, rej) => {
+    let un; const t = setTimeout(() => { un && un(); rej(new Error('Timed out reading saved data')); }, 10000);
+    un = q.onSnapshot(s => { clearTimeout(t); un && un(); res(s); }, e => { clearTimeout(t); rej(e); });
+  });
+}
+class DbStore {
+  constructor(db, id) { this.db = db; this.base = 'data/users/' + id + '/lists/'; }
+  col(n) { return this.db.collection(this.base + n); }
+  async all(q) { const s = q.get ? await q.get() : await snapOnce(q); return s.docs.map(d => clone(d.data())); }
+  listProjects() { return this.all(this.col('projects')); }
+  saveProject(p) { return this.col('projects').doc(p.id).set(clone(p)); }
+  async deleteProject(id) {
+    const files = await this.listFiles(id);
+    await Promise.all(files.map(f => this.deleteFile(f.id)));
+    await this.col('drafts').doc(id).delete();
+    await this.col('projects').doc(id).delete();
+  }
+  listFiles(pid) { return this.all(this.col('files').where('pid', '==', pid)); }
+  saveFile(f) { return this.col('files').doc(f.id).set(clone(f)); }
+  deleteFile(id) { return this.col('files').doc(id).delete(); }
+  async getDraft(pid) { const s = await this.col('drafts').doc(pid).get(); return s.exists ? clone(s.data()) : null; }
+  saveDraft(pid, o) { return this.col('drafts').doc(pid).set(o); }
+}
+class LocalStore {
+  rd(k, d) { try { return JSON.parse(localStorage.getItem('ss:' + k)) ?? d; } catch (e) { return d; } }
+  wr(k, v) { try { localStorage.setItem('ss:' + k, JSON.stringify(v)); } catch (e) { throw new Error('Browser storage is full or unavailable'); } }
+  async listProjects() { return this.rd('projects', []); }
+  async saveProject(p) { const a = this.rd('projects', []).filter(x => x.id !== p.id); a.push(clone(p)); this.wr('projects', a); }
+  async deleteProject(id) { this.wr('projects', this.rd('projects', []).filter(x => x.id !== id)); try { localStorage.removeItem('ss:files:' + id); localStorage.removeItem('ss:draft:' + id); } catch (e) {} }
+  async listFiles(pid) { return this.rd('files:' + pid, []); }
+  async saveFile(f) { const a = this.rd('files:' + f.pid, []).filter(x => x.id !== f.id); a.push(clone(f)); this.wr('files:' + f.pid, a); }
+  async deleteFile(id, pid) { pid = pid || S.cur?.id; this.wr('files:' + pid, this.rd('files:' + pid, []).filter(x => x.id !== id)); }
+  async getDraft(pid) { return this.rd('draft:' + pid, null); }
+  async saveDraft(pid, o) { this.wr('draft:' + pid, o); }
+}
+
+/* ============ state ============ */
+const S = { store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
+  gen: null, queue: new Map(), flushing: false, saveState: 'idle', saveErr: '', openP: new Set([0]), mid: 0, errs: {}, reviseOpen: false, includeReview: true };
+const MAX_DOC_CHARS = 180000, CTX_BUDGET = 120000;
+const CATS = ['Client responsibilities and resourcing', 'Data and migration', 'Environments and licensing', 'Integrations and third-party systems', 'Timeline and governance', 'Testing and UAT'];
+
+/* debounced save queue */
+let saveTimer = null;
+function queue(key, fn) { S.queue.set(key, fn); setSave('saving'); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 900); }
+async function flush() {
+  clearTimeout(saveTimer);
+  if (S.flushing) { S.again = true; return; }
+  S.flushing = true;
+  try {
+    do {
+      S.again = false;
+      const jobs = [...S.queue.entries()]; S.queue.clear();
+      for (const [k, fn] of jobs) {
+        try { await fn(); } catch (e) { if (!S.queue.has(k)) S.queue.set(k, fn); throw e; }
+      }
+    } while (S.again || S.queue.size);
+    setSave('saved');
+  } catch (e) { console.error(e); setSave('error', e.message || 'Save failed'); }
+  finally { S.flushing = false; }
+}
+function setSave(st, msg) { S.saveState = st; S.saveErr = msg || ''; if (st === 'saved') S.savedAt = Date.now(); renderSaveStatus(); }
+function touchProject() { const p = S.cur; p.updated = Date.now(); queue('p:' + p.id, () => S.store.saveProject(p)); renderSide(); }
+function queueDraft() {
+  const p = S.cur, d = S.draft, prev = S.prevJson;
+  p.hasDraft = !!d; p.updated = Date.now();
+  queue('d:' + p.id, () => S.store.saveDraft(p.id, { pid: p.id, json: d ? JSON.stringify(d) : '', prev: prev || '', updated: Date.now() }));
+  queue('p:' + p.id, () => S.store.saveProject(p));
+}
+
+/* ============ init ============ */
+async function initStore() {
+  try {
+    if (typeof claude !== 'undefined') {
+      const t = new Promise(r => setTimeout(() => r(null), 15000));
+      const [db, user] = await Promise.race([Promise.all([claude.use('db'), claude.use('user')]), t.then(() => [null, null])]);
+      if (db && user) { const id = await user.id(); if (id) { S.store = new DbStore(db, id); S.kind = 'cloud'; return; } }
+    }
+  } catch (e) { console.warn(e); }
+  S.store = new LocalStore(); S.kind = 'local';
+}
+async function init() {
+  render();
+  await initStore();
+  try { S.projects = (await S.store.listProjects()).sort((a, b) => b.updated - a.updated); }
+  catch (e) { toast('Could not load saved projects: ' + e.message, 6000); S.projects = []; }
+  let last = null; try { last = localStorage.getItem('ss:last'); } catch (e) {}
+  if (S.projects.length) await openProject(S.projects.find(p => p.id === last)?.id || S.projects[0].id); else render();
+}
+async function openProject(id) {
+  if (S.cur) await flush();
+  const p = S.projects.find(x => x.id === id); if (!p) return;
+  S.cur = p; S.files = []; S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
+  try { localStorage.setItem('ss:last', id); } catch (e) {}
+  S.loading = true; render();
+  try {
+    S.files = (await S.store.listFiles(id)).sort((a, b) => a.added - b.added);
+    const dd = await S.store.getDraft(id);
+    if (dd && dd.json) { S.draft = JSON.parse(dd.json); S.prevJson = dd.prev || ''; }
+  } catch (e) { toast('Could not load project data: ' + e.message, 6000); }
+  S.loading = false; S.tab = S.draft ? 'draft' : 'inputs'; render();
+}
+
+/* ============ project create / delete ============ */
+function newProjectModal() { return createProject('', ''); }
+function legacyNewProjectModal() {
+  const c = h('input', { type: 'text', placeholder: 'e.g. customer or company name' });
+  const i = h('textarea', { rows: 3, placeholder: 'Be specific: name the clouds/products and the business scope. e.g. "Health Cloud for the patient support program, with Data Cloud identity resolution and MuleSoft integration to the hub".' });
+  const er = h('div', { class: 'err-msg' });
+  modal({
+    title: 'New project',
+    body: h('div', {}, h('p', { class: 'muted small' }, 'One project per client engagement. Notes, documents and drafts are saved per project.'),
+      h('label', { class: 'l' }, 'Which customer?'), c, h('div', { style: 'height:12px' }),
+      h('label', { class: 'l' }, 'Which Salesforce implementation?'), i, er),
+    actions: [{ label: 'Cancel' }, { label: 'Create project', kind: 'dark', onClick: () => {
+      if (!c.value.trim()) { er.textContent = 'Which customer is this for?'; c.focus(); return false; }
+      createProject(c.value.trim(), i.value.trim());
+    } }]
+  });
+}
+async function createProject(customer, impl) {
+  const style = S.projects.slice().sort((a, b) => b.updated - a.updated).find(p => p.style)?.style || '';
+  const p = { id: uid(), customer, impl, notes: '', style, created: Date.now(), updated: Date.now(), hasDraft: false };
+  S.projects.unshift(p);
+  try { await S.store.saveProject(p); } catch (e) { toast('Could not save: ' + e.message, 5000); }
+  await openProject(p.id);
+  S.tab = 'inputs'; render(); setTimeout(() => { const el = $('#f-customer'); el && el.focus(); }, 30);
+}
+function deleteProjectModal(p) {
+  p = p || S.cur;
+  modal({ title: 'Delete project?', body: h('p', {}, 'This permanently deletes ', h('b', {}, p.customer || 'this project'), ', including its notes, extracted document text and draft. Export a backup first if you might need it.'),
+    actions: [{ label: 'Cancel' }, { label: 'Delete project', kind: 'dark', onClick: async () => {
+      try { for (const k of [...S.queue.keys()]) if (k.endsWith(p.id)) S.queue.delete(k); await S.store.deleteProject(p.id); } catch (e) { toast('Delete failed: ' + e.message, 5000); return; }
+      S.projects = S.projects.filter(x => x.id !== p.id);
+      if (S.cur && S.cur.id === p.id) { S.cur = null; S.draft = null; S.files = []; if (S.projects.length) await openProject(S.projects[0].id); else render(); } else renderSide();
+    } }] });
+}
+async function exportBackup() {
+  const p = S.cur;
+  await saveDownload((p.customer || 'project').replace(/[^\w-]+/g, '_') + '-scoping-backup.json', JSON.stringify({ app: 'scoping-studio', v: 1, project: p, files: S.files, draft: S.draft }, null, 1), 'application/json');
+}
+function importBackup(file) {
+  file.text().then(async t => {
+    const o = JSON.parse(t); if (o.app !== 'scoping-studio') throw new Error('Not a Scoping Studio backup');
+    const pid = uid(); const p = { ...o.project, id: pid, updated: Date.now(), customer: o.project.customer + ' (imported)' };
+    S.projects.unshift(p); await S.store.saveProject(p);
+    for (const f of o.files || []) await S.store.saveFile({ ...f, id: uid(), pid });
+    if (o.draft) await S.store.saveDraft(pid, { pid, json: JSON.stringify(o.draft), prev: '', updated: Date.now() });
+    await openProject(pid); toast('Backup imported');
+  }).catch(e => toast('Import failed: ' + e.message, 5000));
+}
+
+/* ============ rendering shell ============ */
+function render() { renderSide(); renderTop(); renderPage(); }
+function projectListNodes() {
+  const q = (S.q || '').toLowerCase().trim();
+  const ps = S.projects.slice().sort((a, b) => b.updated - a.updated).filter(p => !q || ((p.customer || '') + ' ' + (p.impl || '')).toLowerCase().includes(q));
+  if (!ps.length) return [h('div', { class: 'small', style: 'color:var(--mist);padding:6px 4px' }, S.kind === 'connecting' ? 'Connecting to your saved projects…' : q ? 'No matches.' : 'No projects yet. Start one with New project.')];
+  const now = new Date(); const sod = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(); const day = 86400000;
+  const bucket = t => t >= sod ? 'Today' : t >= sod - day ? 'Yesterday' : t >= sod - 7 * day ? 'Previous 7 days' : t >= sod - 30 * day ? 'Previous 30 days' : 'Older';
+  const out = []; let last = '';
+  ps.forEach(p => {
+    const b = bucket(p.updated); if (b !== last) { out.push(h('div', { class: 'pgroup' }, b)); last = b; }
+    out.push(h('div', { class: 'prow' + (S.cur && S.cur.id === p.id ? ' on' : '') },
+      h('button', { class: 'pitem', onclick: () => openProject(p.id) }, h('div', { class: 'n' }, p.customer || 'New project'), h('div', { class: 's' }, p.impl || 'No implementation yet')),
+      h('button', { class: 'pdel', title: 'Delete project', 'aria-label': 'Delete ' + (p.customer || 'project'), onclick: () => deleteProjectModal(p) }, '×')));
+  });
+  return out;
+}
+function renderSide() {
+  const side = $('#side'); side.replaceChildren(
+    h('div', { class: 'sidehead' }, h('button', { class: 'sidetoggle', title: 'Toggle sidebar', 'aria-label': 'Toggle sidebar', onclick: () => { S.collapsed = !S.collapsed; $('.app').classList.toggle('collapsed', !!S.collapsed); } }, '☰'), h('div', { class: 'brand' }, h('small', {}, 'Torrent Consulting'), h('b', {}, 'Scoping Studio'))),
+    h('button', { class: 'newbtn', onclick: newProjectModal, disabled: !S.store }, h('span', { class: 'ic' }, '+'), h('span', { class: 'lbl' }, 'New Project')),
+    h('input', { class: 'sidesearch', type: 'search', placeholder: 'Search projects', 'aria-label': 'Search projects', value: S.q || '', oninput: e => { S.q = e.target.value; const el = $('#plist'); if (el) el.replaceChildren(...projectListNodes()); } }),
+    h('div', { class: 'plist', id: 'plist' }, projectListNodes()),
+    h('div', { class: 'sidefoot' },
+      S.kind === 'cloud' ? 'Work is saved privately to your Claude account.' : S.kind === 'local' ? 'Sign-in storage unavailable: work is saved in this browser only. Export backups.' : 'Connecting…',
+      S.cur ? h('div', { style: 'margin-top:8px' }, h('button', { onclick: exportBackup }, 'Export backup'),
+        h('button', { onclick: () => { const i = h('input', { type: 'file', accept: '.json', onchange: e => e.target.files[0] && importBackup(e.target.files[0]) }); i.click(); } }, 'Import')) : null,
+      null));
+}
+function renderSaveStatus() {
+  const el = $('#savest'); if (!el) return;
+  el.className = 'savest' + (S.saveState === 'error' ? ' err' : '');
+  el.replaceChildren(S.saveState === 'saving' ? 'Saving…' : S.saveState === 'error' ? ['Not saved: ' + S.saveErr, h('button', { onclick: flush }, 'Retry')] : S.savedAt ? 'Saved · ' + ago(S.savedAt) : '');
+}
+function renderTop() {
+  const t = $('#top'); const p = S.cur;
+  if (!p) { t.replaceChildren(h('div', { style: 'padding-bottom:16px' }, h('h1', {}, 'Scoping sections for client proposals'), h('div', { class: 'sub' }, 'Solution Design · Engagement Pillars · Assumptions and Out of Scope'))); return; }
+  t.replaceChildren(
+    h('div', { class: 'toprow' }, h('div', {}, h('h1', { id: 'ptitle' }, p.customer || 'New project')),
+      h('div', { class: 'row' }, h('span', { id: 'savest', class: 'savest' }), h('button', { class: 'btn sm', onclick: () => deleteProjectModal() }, 'Delete'))),
+    h('div', { class: 'tabs', role: 'tablist' },
+      ['inputs', 'draft'].map(k => h('button', { class: 'tab' + (S.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': String(S.tab === k), onclick: () => { S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : '2 · Draft'))));
+  renderSaveStatus();
+}
+function renderPage() {
+  const pg = $('#page'); const y = window.scrollY;
+  if (S.loading) { pg.replaceChildren(h('div', { class: 'empty' }, 'Loading project…')); return; }
+  if (!S.cur) {
+    pg.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, S.kind === 'connecting' ? 'Connecting…' : 'Start your first scoping project'),
+      h('p', {}, 'Create a project per client. Add your scoping notes and any client documents, then generate the three scoping sections.'),
+      S.store ? h('button', { class: 'btn primary', onclick: newProjectModal }, '+ New Project') : null));
+    return;
+  }
+  pg.replaceChildren(S.tab === 'inputs' ? inputsView() : draftView());
+  window.scrollTo(0, y);
+}
+
+/* ============ inputs ============ */
+function vagueImpl(s) { const t = s.trim().toLowerCase(); return t.length < 8 || /^(salesforce|sfdc|crm|an? )?(implementation|project|engagement|rollout)?$/.test(t) || t.split(/\s+/).length < 2; }
+function readiness() {
+  const p = S.cur; const words = (p.notes || '').trim().split(/\s+/).filter(Boolean).length; const docs = S.files.filter(f => f.include).length;
+  return [
+    [!!p.customer.trim(), 'Customer named'],
+    [!vagueImpl(p.impl || ''), 'Salesforce implementation specified (clouds / products and scope)'],
+    [words >= 40, 'Scoping notes added (' + words + ' words)' + (words < 40 ? ' — thin notes will produce many [GAP] markers' : '')],
+    [docs > 0, docs ? docs + ' client document' + (docs > 1 ? 's' : '') + ' included' : 'No client documents (optional)']
+  ];
+}
+function inputsView() {
+  const p = S.cur;
+  const cust = h('input', { type: 'text', value: p.customer, id: 'f-customer', oninput: e => { p.customer = e.target.value; S.errs.customer = ''; $('#ptitle').textContent = p.customer || 'New project'; touchProject(); readyRefresh(); } });
+  const impl = h('textarea', { rows: 3, id: 'f-impl', placeholder: 'e.g. Health Cloud for the patient support program, Data Cloud identity resolution, MuleSoft integration to the hub', oninput: e => { p.impl = e.target.value; S.errs.impl = ''; touchProject(); readyRefresh(); } });
+  impl.value = p.impl || '';
+  const notes = h('textarea', { rows: 16, id: 'f-notes', placeholder: 'Paste your raw scoping notes here. Only what is written here is used. Anything thin or ambiguous becomes a [GAP: question].', oninput: e => { p.notes = e.target.value; S.errs.notes = ''; touchProject(); readyRefresh(); } });
+  notes.value = p.notes || '';
+  const style = h('textarea', { rows: 4, placeholder: 'Optional. Paste one example pillar (number, 1–3 word title, 30–50 word description) so the draft matches your cadence. Reused for new projects.', oninput: e => { p.style = e.target.value; touchProject(); } });
+  style.value = p.style || '';
+  const ready = h('div', { class: 'ready', id: 'ready' });
+  const nf = h('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.pptx,.docx,.xlsx,.xls,.xlsm,.csv,.tsv,.txt,.rtf,.md,.json', onchange: async e => {
+    for (const f of [...e.target.files]) {
+      try {
+        const { text } = await extractFile(f); const t = text.replace(/\u0000/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (!t) { toast(f.name + ': no text found (scanned or image-only?)', 5000); continue; }
+        (p.noteFiles ||= []).push({ id: uid(), name: f.name, text: t }); syncNotes(); S.errs.notes = ''; touchProject(); notesListRefresh(); readyRefresh(); toast('Added ' + f.name);
+      } catch (err) { toast(f.name + ': ' + err.message, 6000); }
+    }
+    e.target.value = '';
+  } });
+  const input = h('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.pptx,.docx,.xlsx,.xls,.xlsm,.csv,.tsv,.txt,.rtf,.md,.json', onchange: e => addFiles([...e.target.files]) });
+  const drop = h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => input.click(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } },
+    ondragover: e => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'),
+    ondrop: e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); } },
+    h('b', {}, 'Drop client documents here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.'));
+  const files = h('div', { id: 'filelist' });
+  setTimeout(() => { notesListRefresh(); readyRefresh(); fileListRefresh(); }, 0);
+  return h('div', {},
+    h('div', { class: 'card' }, h('h2', {}, 'Project Details'), h('p', { class: 'hint' }, 'The draft is written for this customer and this specific implementation.'),
+      h('div', { class: 'grid2 proj' },
+        h('div', { id: 'w-customer', class: S.errs.customer ? 'field-err' : '' }, h('label', { class: 'l', for: 'f-customer' }, 'Customer'), cust, h('div', { class: 'err-msg' }, S.errs.customer || '')),
+        h('div', { id: 'w-impl', class: S.errs.impl ? 'field-err' : '' }, h('label', { class: 'l', for: 'f-impl' }, 'Salesforce implementation'), impl, h('div', { class: 'err-msg' }, S.errs.impl || '')),
+      (() => {
+        const lnk = h('a', { class: 'small', target: '_blank', rel: 'noopener', style: 'display:none;margin-left:12px;white-space:nowrap' }, 'Open site ↗');
+        const sync = () => { const u = (p.website || '').trim(); const url = /^https?:\/\//i.test(u) ? u : (u ? 'https://' + u : ''); if (url) { lnk.href = url; lnk.style.display = ''; } else lnk.style.display = 'none'; };
+        const i = h('input', { type: 'text', id: 'f-website', value: p.website || '', placeholder: 'https://www.customer.com', oninput: e => { p.website = e.target.value; sync(); touchProject(); } }); sync();
+        return h('div', { class: 'w-web' }, h('label', { class: 'l', for: 'f-website' }, 'Customer website'), h('div', { class: 'row', style: 'flex-wrap:nowrap' }, i, lnk));
+      })())),
+    h('div', { class: 'card' }, h('h2', {}, 'Discovery Notes'), h('p', { class: 'hint' }, 'The authoritative source. Client documents are supporting context; if they disagree with your notes, your notes win and the conflict is flagged.'),
+      h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => nf.click(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nf.click(); } }, ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('over'); }, ondragleave: e => e.currentTarget.classList.remove('over'), ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); nf.files = e.dataTransfer.files; nf.dispatchEvent(new Event('change')); } },
+        h('b', {}, 'Drop discovery notes here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.')), nf,
+      h('div', { class: S.errs.notes ? 'field-err' : '' }, h('div', { id: 'noteslist' }), h('div', { class: 'err-msg' }, S.errs.notes || ''))),
+    h('div', { class: 'card' }, h('h2', {}, 'Provided Documents'), h('p', { class: 'hint' }, 'RFPs, requirements decks, current-state architecture, data dictionaries, volume spreadsheets. Toggle off anything you do not want used.'), drop, input, files),
+    h('div', { class: 'card' }, h('h2', {}, 'Draft Checklist'), ready,
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: startGenerate }, S.draft ? 'Regenerate Draft' : 'Generate Draft'),
+        S.draft ? h('button', { class: 'btn', onclick: () => { S.tab = 'draft'; renderTop(); renderPage(); } }, 'View Current Draft') : null)));
+}
+function syncNotes() { const p = S.cur; p.notes = (p.noteFiles || []).map(f => '--- ' + f.name + ' ---\n' + f.text).join('\n\n'); }
+function notesListRefresh() {
+  const el = $('#noteslist'); if (!el) return; const p = S.cur;
+  if (p.notes && !(p.noteFiles || []).length) p.noteFiles = [{ id: uid(), name: 'Earlier notes', text: p.notes }];
+  const nf = p.noteFiles || [];
+  el.replaceChildren(...(nf.length ? nf.map(f => h('div', { class: 'file' },
+    h('div', { class: 'fh' }, h('span', { class: 'badge soft' }, 'notes'), h('span', { class: 'nm' }, f.name), h('span', { class: 'spacer' }), h('span', { class: 'small muted' }, fmtK(f.text.length) + ' chars'),
+      h('button', { class: 'btn sm', onclick: () => { f._pv = !f._pv; notesListRefresh(); } }, f._pv ? 'Hide' : 'Preview'),
+      h('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + f.name, onclick: () => { p.noteFiles = nf.filter(x => x.id !== f.id); syncNotes(); touchProject(); notesListRefresh(); readyRefresh(); } }, '×')),
+    f._pv ? h('div', { class: 'preview' }, f.text.slice(0, 2500) + (f.text.length > 2500 ? '\n…' : '')) : null)) : []));
+}
+function readyRefresh() {
+  const el = $('#ready'); if (!el) return;
+  el.replaceChildren(h('ul', {}, readiness().map(([ok, t], i) => h('li', {}, h('span', { class: 'ck ' + (ok || i === 3 ? (ok ? 'ok' : '') : 'no') }, ok ? '✓' : (i === 3 ? '–' : '!')), t))));
+}
+function fileListRefresh() {
+  const el = $('#filelist'); if (!el) return;
+  const inc = S.files.filter(f => f.include); const tot = inc.reduce((a, f) => a + f.chars, 0);
+  el.replaceChildren(
+    ...S.files.map(f => h('div', { class: 'file' },
+      h('div', { class: 'fh' }, h('input', { type: 'checkbox', checked: f.include, 'aria-label': 'Use ' + f.name, onchange: e => { f.include = e.target.checked; queue('f:' + f.id, () => S.store.saveFile(f)); fileListRefresh(); readyRefresh(); } }),
+        h('span', { class: 'badge' }, f.ext), h('span', { class: 'nm' }, f.name), h('span', { class: 'spacer' }),
+        h('span', { class: 'small muted' }, fmtK(f.chars) + ' chars'),
+        f.truncated ? h('span', { class: 'badge warn' }, 'trimmed') : null, f.chars === 0 ? h('span', { class: 'badge warn' }, 'no text found') : null,
+        h('button', { class: 'btn sm', onclick: () => { f._pv = !f._pv; fileListRefresh(); } }, f._pv ? 'Hide' : 'Preview'),
+        h('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + f.name, onclick: () => removeFile(f) }, '×')),
+      h('input', { type: 'text', value: f.note || '', placeholder: 'What is this? (e.g. RFP, current-state architecture, volume sheet)', 'aria-label': 'Note for ' + f.name, oninput: e => { f.note = e.target.value; queue('f:' + f.id, () => S.store.saveFile(f)); } }),
+      f._pv ? h('div', { class: 'preview' }, f.text.slice(0, 2500) + (f.text.length > 2500 ? '\n…' : '') || '(nothing extracted)') : null)),
+    S.files.length ? h('div', { class: 'small muted', style: 'margin-top:10px' }, inc.length + ' included · ' + fmtK(tot) + ' characters' + (tot > CTX_BUDGET - (S.cur.notes || '').length ? ' — larger than a single drafting pass can read, so the biggest documents will be condensed to fit.' : ' — fits in a single drafting pass.')) : '');
+}
+async function removeFile(f) {
+  S.files = S.files.filter(x => x.id !== f.id); fileListRefresh(); readyRefresh();
+  try { await S.store.deleteFile(f.id, f.pid); } catch (e) { toast('Remove failed: ' + e.message); }
+}
+async function addFiles(list) {
+  for (const file of list) {
+    const t = h('div', { class: 'small muted' }, 'Reading ' + file.name + '…'); $('#filelist')?.append(t);
+    try {
+      let { text, note } = await extractFile(file);
+      let truncated = false; text = text.replace(/\u0000/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (text.length > MAX_DOC_CHARS) { text = text.slice(0, MAX_DOC_CHARS); truncated = true; }
+      const f = { id: uid(), pid: S.cur.id, name: file.name, ext: file.name.split('.').pop().toLowerCase(), size: file.size, chars: text.length, truncated, include: true, note: '', text, added: Date.now() };
+      S.files.push(f); queue('f:' + f.id, () => S.store.saveFile(f));
+      if (!text) toast(file.name + ': no text found (scanned or image-only?). Add a text version if it matters.', 6000);
+      else if (note) toast(note, 5000);
+    } catch (e) { toast(file.name + ': ' + e.message, 6000); }
+    t.remove(); fileListRefresh(); readyRefresh();
+  }
+}
+const dec = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+function rtfToText(src) {
+  const SKIP = new Set(['fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'header', 'footer', 'footnote', 'listtable', 'listoverridetable', 'rsidtbl', 'generator', 'themedata', 'colorschememapping', 'datastore', 'latentstyles', 'fldinst']);
+  const stack = []; let skip = false, out = '', i = 0, uc = 1; const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    if (c === '{') {
+      stack.push(skip); i++;
+      if (src[i] === '\\' && src[i + 1] === '*') skip = true;
+      else { const m = /^\\([a-zA-Z]+)/.exec(src.slice(i, i + 24)); if (m && SKIP.has(m[1].toLowerCase())) skip = true; }
+    } else if (c === '}') { skip = stack.length ? stack.pop() : false; i++; }
+    else if (c === '\\') {
+      const nx = src[i + 1];
+      if (nx === '\\' || nx === '{' || nx === '}') { if (!skip) out += nx; i += 2; }
+      else if (nx === "'") { if (!skip) out += String.fromCharCode(parseInt(src.substr(i + 2, 2), 16)); i += 4; }
+      else if (nx === '\n' || nx === '\r') { if (!skip) out += '\n'; i += 2; }
+      else if (nx === '~') { if (!skip) out += ' '; i += 2; }
+      else if (nx === '-' || nx === '_' || nx === '*') i += 2;
+      else {
+        const m = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(src.slice(i, i + 40));
+        if (!m) { i++; continue; }
+        const w = m[1], p = m[2]; i += m[0].length;
+        if (skip) continue;
+        if (w === 'par' || w === 'line' || w === 'row') out += '\n';
+        else if (w === 'tab' || w === 'cell') out += '\t';
+        else if (w === 'u') { let code = parseInt(p, 10); if (code < 0) code += 65536; out += String.fromCharCode(code); i += uc; }
+        else if (w === 'uc') uc = parseInt(p, 10);
+        else if (w === 'bullet') out += '• ';
+        else if (w === 'emdash') out += '—'; else if (w === 'endash') out += '–';
+        else if (w === 'lquote' || w === 'rquote') out += "'"; else if (w === 'ldblquote' || w === 'rdblquote') out += '"';
+      }
+    } else if (c === '\n' || c === '\r') i++;
+    else { if (!skip) out += c; i++; }
+  }
+  return out;
+}
+async function extractFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (['txt', 'md', 'csv', 'tsv', 'json'].includes(ext)) return { text: await file.text() };
+  if (ext === 'doc' || ext === 'ppt') throw new Error('Legacy .' + ext + ' is not supported. Save it as .docx / .pptx and re-add.');
+  if (ext === 'rtf') return { text: rtfToText(await file.text()) };
+  const buf = await file.arrayBuffer();
+  if (ext === 'pdf') {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    const lib = window.pdfjsLib;
+    try { lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob(['importScripts("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js");'], { type: 'text/javascript' })); } catch (e) {}
+    const pdf = await lib.getDocument({ data: new Uint8Array(buf) }).promise; const out = [];
+    for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); out.push('[Page ' + i + ']\n' + tc.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join('')); }
+    return { text: out.join('\n\n') };
+  }
+  if (['xlsx', 'xls', 'xlsm'].includes(ext)) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const wb = XLSX.read(buf, { type: 'array' });
+    return { text: wb.SheetNames.map(n => '### Sheet: ' + n + '\n' + XLSX.utils.sheet_to_csv(wb.Sheets[n], { blankrows: false })).join('\n\n') };
+  }
+  if (ext === 'pptx' || ext === 'docx') {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    const zip = await JSZip.loadAsync(buf);
+    const grab = async path => { const x = await zip.file(path).async('string'); return dec(x.replace(/<\/(a:p|w:p)>/g, '\n').replace(/<w:tab\/>/g, '\t').replace(/<(a:t|w:t)[^>]*>([^<]*)<\/\1>/g, '$2').replace(/<(?!\/?\s*$)[^>]+>/g, '')); };
+    if (ext === 'docx') return { text: await grab('word/document.xml') };
+    const num = p => +p.match(/(\d+)\.xml$/)[1];
+    const slides = Object.keys(zip.files).filter(p => /^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a, b) => num(a) - num(b)); const out = [];
+    for (const s of slides) {
+      let t = '## Slide ' + num(s) + '\n' + (await grab(s)).trim(); const np = 'ppt/notesSlides/notesSlide' + num(s) + '.xml';
+      if (zip.file(np)) { const n = (await grab(np)).trim(); if (n) t += '\n[Speaker notes] ' + n; } out.push(t);
+    }
+    return { text: out.join('\n\n'), note: file.name + ': slide text read; pictures and diagrams inside slides are not.' };
+  }
+  throw new Error('Unsupported file type .' + ext);
+}
+
+/* ============ prompts ============ */
+function buildSources() {
+  const p = S.cur; const inc = S.files.filter(f => f.include && f.text);
+  let remaining = Math.max(20000, CTX_BUDGET - (p.notes || '').length); const alloc = {}; const trimmed = [];
+  [...inc].sort((a, b) => a.text.length - b.text.length).forEach((f, i, arr) => { const share = Math.floor(remaining / (arr.length - i)); const take = Math.min(f.text.length, share); alloc[f.id] = take; remaining -= take; if (take < f.text.length) trimmed.push(f.name); });
+  const q = s => s.replace(/"/g, "'");
+  const docs = inc.map(f => '<document name="' + q(f.name) + '" type="' + f.ext + '"' + (f.note ? ' description="' + q(f.note) + '"' : '') + '>\n' + f.text.slice(0, alloc[f.id]) + (alloc[f.id] < f.text.length ? '\n[…trimmed for length…]' : '') + '\n</document>').join('\n');
+  return { text: '<scoping_notes>\n' + p.notes + '\n</scoping_notes>\n\n<client_documents>\n' + (docs || '(none provided)') + '\n</client_documents>', trimmed, names: inc.map(f => f.name) };
+}
+function common(mode) {
+  const p = S.cur;
+  return `You are a senior Salesforce solution architect and proposal writer at Torrent Consulting, a Life Sciences Salesforce consultancy. You are writing scoping sections of a client-facing proposal.
+Customer: ${p.customer}
+Salesforce implementation: ${p.impl}${p.website && p.website.trim() ? '\nCustomer website (reference only; you cannot browse it, so take no facts from it): ' + p.website.trim() : ''}
+Audience: business and technical stakeholders. Lead with outcomes (what the client can do, what is replaced or eliminated). Keep full technical credibility with precise platform terminology wherever the sources support it.
+
+SOURCE RULES
+- <scoping_notes> are authoritative. <client_documents> are supporting context: you may use facts from them and must attribute them inline in parentheses, e.g. (per RFP.pdf). If a client document contradicts the notes, follow the notes.
+- Use only what is in the sources. NEVER invent systems, volumes, integrations, users, timelines, licenses, environments, names or commitments. You may use general Salesforce platform knowledge only to explain HOW a stated need is met, never to add scope.
+- Where the sources are thin or ambiguous on something the section needs, insert an inline marker in exactly this form: [GAP: specific, answerable question]. One question per marker. Do not paper over gaps with vague language.
+- Tone: confident, clean, professional, trust-forward. No hype or filler (avoid "seamless", "robust", "cutting-edge", "leverage", "best-in-class", "holistic"). Plain words, short sentences.
+- Terminology: one name per capability, system and object across all sections. Reuse glossary names when a glossary is provided.
+${mode === 'outline' ? 'DEPTH: OUTLINE. Every prose field except the summary is 2-4 terse bullets, each on its own line starting with "- ". No paragraphs. The summary remains 3-5 sentences.' : 'DEPTH: FULL DRAFT. Write complete, client-ready prose. Narrative fields are 1-3 short paragraphs separated by a blank line.'}
+OUTPUT: Return ONLY one valid JSON object. No markdown fences, no commentary. Escape newlines inside strings as \\n.`;
+}
+function promptS1(d, src, rev) {
+  return `${common(d.mode)}
+
+TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architected and come together to meet the customer's needs, as a narrative a client architect would trust (not a feature list). JSON shape:
+{
+ "glossary":[{"term":"canonical name","note":"meaning in this proposal, max 12 words"}],
+ "summary":"3-5 sentences. Open with the business problem in the customer's terms, then the solution approach.",
+ "capabilities":"Capabilities in scope and how they work together, outcome first.",
+ "data_model":"Key objects/entities and relationships, identity and matching, data sources and dependencies. Only what the sources support.",
+ "integrations":"Integration landscape: surrounding systems and how data moves between them and Salesforce, with direction. If none appear in the sources, say so in one sentence and add a GAP.",
+ "data_flows":[{"from":"","to":"","data":"","mechanism":"as stated in sources, otherwise [GAP: ...]"}],
+ "design_points":[{"point":"a design decision","rationale":"one line tied to a business need"}],
+ "architecture":{"mermaid_lines":["flowchart LR","..."],"description":"2-4 sentences describing the diagram for a reader who cannot see it"}
+}
+Glossary: 6-15 canonical names for capabilities, systems and key objects that appear in the sources. Design points: 3-7.
+Mermaid rules: use "flowchart LR"; node ids are plain alphanumerics (A, B, SFDC1); every label in double quotes, e.g. A["Salesforce Health Cloud"]; edge labels in quotes, e.g. A -->|"Patient data"| B; group with subgraph "Salesforce" and "Surrounding systems" where useful; include ONLY systems named in the sources; no parentheses, semicolons or special characters outside quoted labels.
+
+${src.text}
+${rev(d, 's1')}`;
+}
+function promptS2(d, src, rev) {
+  const ex = S.cur.style && S.cur.style.trim() ? `\nSTYLE EXAMPLE (match its cadence, do not copy its content):\n${S.cur.style.trim()}\n` : '';
+  return `${common(d.mode)}
+
+TASK: SECTION 2 — ENGAGEMENT PILLARS. Turn the sources and the Section 1 design into numbered pillars, ordered from foundational to advanced. JSON shape:
+{"pillars":[{"n":1,"title":"1-3 words","description":"30-50 words","traces_to":"the Section 1 capability, data flow or design point this pillar delivers","tiles":["2-6 word label", "..."],"gaps":["[GAP: question] only if the sources cannot support enough tiles"]}]}
+RULES
+- 4 to 6 pillars. Match the number to what the sources support; do not pad.
+- Description: 30-50 words. Short declarative sentences. Outcome-oriented: state what is replaced or eliminated and what the client gets instead, grounded in ${S.cur.customer}'s context. End with a memorable closing line where it fits.
+- Tiles: 6-10 per pillar. Each is a 2-6 word Title Case noun-phrase naming a concrete deliverable or capability (like "Change Order & Post-Close Handoff"). No sentences, no verbs-led phrases, no trailing punctuation. Every tile must trace to the sources or Section 1. If you cannot reach 6 without inventing scope, give fewer and add a GAP to that pillar's "gaps".
+- These pillar rules apply in BOTH depths and override the DEPTH bullet instruction for titles, descriptions and tiles.
+- Pillars are distinct and non-overlapping. Every pillar traces to something in Section 1. Use the Section 1 glossary names.
+${ex}
+<section_1>
+${JSON.stringify(d.s1)}
+</section_1>
+
+${src.text}
+${rev(d, 's2')}`;
+}
+function promptS3(d, src, rev) {
+  return `${common(d.mode)}
+
+TASK: SECTION 3 — ASSUMPTIONS AND OUT OF SCOPE. JSON shape:
+{"assumptions":[{"category":"<exact category name>","items":[{"text":"...","proposed":false}]}],"out_of_scope":[{"text":"Not included: ...","confirm":false,"path":"optional: future phase or change order note"}]}
+ASSUMPTIONS
+- Use exactly these six categories, in this order: ${CATS.join(' | ')}.
+- Each assumption is a clear, testable statement (someone could verify it true or false). No dates, volumes or names that are not in the sources; use [GAP: ...] instead.
+- Items the notes state: proposed=false. Where the notes IMPLY an assumption the author has not stated, draft it and set proposed=true.
+- If a category has nothing the sources support, include one item whose text is a [GAP: question] for that category.
+OUT OF SCOPE
+- Include everything the notes explicitly exclude (confirm=false), plus logical adjacent items a client might reasonably expect that the notes do not cover (confirm=true). Consider only items relevant to this implementation.
+- Phrase neutrally: "Not included: ...". Add a brief "path" where a future phase or change order would be the route.
+- No out-of-scope item may contradict a pillar tile in Section 2. Check each against the tiles below.
+
+<section_1>
+${JSON.stringify(d.s1)}
+</section_1>
+<section_2>
+${JSON.stringify(d.s2)}
+</section_2>
+
+${src.text}
+${rev(d, 's3')}`;
+}
+function promptS4(d, src) {
+  return `${common(d.mode)}
+
+TASK: REVIEW. Audit the drafted sections against the sources and each other. JSON shape:
+{"extra_gaps":[{"question":"...","section":"Solution Design|Engagement Pillars|Assumptions and Out of Scope"}],
+ "conflicts":[{"issue":"short title","detail":"what each source says, naming the sources (notes vs a named document vs the draft)"}],
+ "risks":[{"assumption":"the assumption or scope point","risk":"delivery|pricing|both","why":"one or two sentences","action":"what to confirm or price in"}],
+ "consistency":[{"issue":"terminology drift, a pillar that does not trace to Section 1, or an out-of-scope item that contradicts a pillar tile","fix":"suggested fix"}]}
+RULES
+- extra_gaps: only material information the sources lack that is NOT already marked with an inline [GAP: ...] marker in the draft. Do not repeat existing gaps.
+- conflicts: contradictions inside the notes, between notes and client documents, or between the notes and the draft. Empty array if none.
+- risks: the 3-8 assumptions or scope points that carry meaningful delivery or pricing risk (data volumes or quality, integration complexity and third-party dependencies, licensing, client resourcing, timeline, testing effort, ambiguous scope).
+- consistency: empty array if the draft is consistent.
+
+<draft>
+${JSON.stringify({ s1: d.s1, s2: d.s2, s3: d.s3 })}
+</draft>
+
+${src.text}`;
+}
+function revBlock(instr, key) {
+  return (d, k) => instr ? `
+<revision>
+Current version of this section (JSON):
+${JSON.stringify(d[k])}
+
+Apply this instruction from the author and return the FULL revised section in the same JSON shape. Keep everything the instruction does not touch. Keep [GAP] markers unless the instruction or the sources resolve them. Never add facts that are not in the sources.
+Instruction: ${instr}
+</revision>` : '';
+}
+
+/* ============ normalizers ============ */
+function norm1(o) { const a = o.architecture || {}; return { glossary: A_(o.glossary).map(g => ({ term: S_(g.term), note: S_(g.note) })), summary: T_(o.summary), capabilities: T_(o.capabilities), data_model: T_(o.data_model), integrations: T_(o.integrations),
+  data_flows: A_(o.data_flows).map(f => ({ from: S_(f.from), to: S_(f.to), data: S_(f.data), mechanism: S_(f.mechanism) })), design_points: A_(o.design_points).map(x => ({ point: S_(x.point), rationale: S_(x.rationale) })),
+  architecture: { mermaid: A_(a.mermaid_lines).length ? A_(a.mermaid_lines).map(S_).join('\n') : S_(a.mermaid), description: T_(a.description) } }; }
+function norm2(o) { return { pillars: A_(o.pillars).map((p, i) => ({ n: i + 1, title: S_(p.title), description: S_(p.description), traces_to: S_(p.traces_to), tiles: A_(p.tiles).map(S_), gaps: A_(p.gaps).map(S_) })) }; }
+function norm3(o) { const by = {}; A_(o.assumptions).forEach(c => by[S_(c.category).toLowerCase()] = A_(c.items));
+  return { assumptions: CATS.map(c => ({ category: c, items: (by[c.toLowerCase()] || []).map(i => typeof i === 'string' ? { text: i, proposed: false } : { text: S_(i.text), proposed: !!i.proposed }) })),
+    out_of_scope: A_(o.out_of_scope).map(i => typeof i === 'string' ? { text: i, confirm: false, path: '' } : { text: S_(i.text), confirm: !!i.confirm, path: S_(i.path) }) }; }
+function norm4(o) { return { extra_gaps: A_(o.extra_gaps).map(g => ({ question: S_(g.question), section: S_(g.section) })), conflicts: A_(o.conflicts).map(c => ({ issue: S_(c.issue), detail: S_(c.detail) })),
+  risks: A_(o.risks).map(r => ({ assumption: S_(r.assumption), risk: S_(r.risk), why: S_(r.why), action: S_(r.action) })), consistency: A_(o.consistency).map(c => ({ issue: S_(c.issue), fix: S_(c.fix) })) }; }
+
+/* ============ generation ============ */
+function parseJson(t) {
+  let s = S_(t).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, ''); const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('The response did not contain JSON.'); return JSON.parse(s.slice(a, b + 1));
+}
+async function getSample() {
+  if (S.sample) return S.sample;
+  const s = typeof claude !== 'undefined' ? await claude.use('sample') : null;
+  if (!s) throw new Error('Drafting with Claude is not available in this view. Open the artifact in Claude and try again.');
+  return S.sample = s;
+}
+async function askJson(prompt, step) {
+  const sample = await getSample(); let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const out = await sample(prompt, { modelTier: 'complex', cache: false, signal: S.gen.abort.signal, onText: ({ text }) => { if (text.length - (S.gen.shown || 0) > 400 || text.length < (S.gen.shown || 0)) { S.gen.shown = text.length; S.gen.chars = text.length; genStripRefresh(); } } });
+      if (out.truncated) throw Object.assign(new Error('The response was cut off before it finished. Try Outline mode or split your notes.'), { fatal: true });
+      return parseJson(out.text);
+    } catch (e) { lastErr = e; if (e.name === 'AbortError' || e.code === 'aborted' || e.fatal || e.code === 'rate_limited' || e.code === 'not_granted') throw e; }
+  }
+  throw new Error('Could not read the response for "' + step + '": ' + (lastErr && lastErr.message));
+}
+function pillarIssues(ps) {
+  const out = []; if (ps.length < 4 || ps.length > 6) out.push(`There are ${ps.length} pillars; there must be 4 to 6 (merge or split only if the sources support it).`);
+  ps.forEach(p => { const n = p.n;
+    const tw = wc(p.title); if (tw < 1 || tw > 3) out.push(`Pillar ${n} title "${p.title}" has ${tw} words; needs 1-3.`);
+    const dw = wc(p.description); if (dw < 30 || dw > 50) out.push(`Pillar ${n} description has ${dw} words; needs 30-50.`);
+    if (p.tiles.length > 10) out.push(`Pillar ${n} has ${p.tiles.length} tiles; maximum is 10.`);
+    p.tiles.forEach(t => { const w = wc(t); if (w < 2 || w > 6 || /[.!?]$/.test(t.trim())) out.push(`Pillar ${n} tile "${t}" has ${w} words or ends in punctuation; needs 2-6 words, no sentence.`); }); });
+  return out;
+}
+async function stageS2(d, src, instr) {
+  let o = norm2(await askJson(promptS2(d, src, revBlock(instr)), 'Engagement Pillars'));
+  const issues = pillarIssues(o.pillars);
+  if (issues.length) {
+    S.gen.note = 'Tightening pillar word counts…'; genStripRefresh();
+    try { const fixed = norm2(await askJson(`Fix these format violations in the pillars JSON below. Change only what is needed; keep meaning, order and the {"pillars":[...]} shape. Do not add scope or invent facts. Keep [GAP] markers. Return ONLY JSON.\nVIOLATIONS:\n- ${issues.join('\n- ')}\n\nPILLARS:\n${JSON.stringify({ pillars: o.pillars })}`, 'pillar repair')); if (fixed.pillars.length) o = fixed; } catch (e) { if (e.name === 'AbortError') throw e; }
+    S.gen.note = '';
+  }
+  return o;
+}
+const STAGES = [['s1', 'Solution Design'], ['s2', 'Engagement Pillars'], ['s3', 'Assumptions & Out of Scope'], ['s4', 'Review: gaps, conflicts, risks']];
+async function runStage(d, src, key, instr) {
+  if (key === 's1') return norm1(await askJson(promptS1(d, src, revBlock(instr)), 'Solution Design'));
+  if (key === 's2') return stageS2(d, src, instr);
+  if (key === 's3') return norm3(await askJson(promptS3(d, src, revBlock(instr)), 'Assumptions and Out of Scope'));
+  return norm4(await askJson(promptS4(d, src), 'Review'));
+}
+function validate() {
+  const p = S.cur;
+  if (!p.customer.trim()) { S.errs.customer = 'Which customer is this for?'; return 'customer'; }
+  if (vagueImpl(p.impl || '')) { S.errs.impl = 'Which Salesforce implementation? Name the clouds/products and the scope (e.g. "Health Cloud for patient support with Data Cloud and MuleSoft").'; return 'impl'; }
+  if (!(p.notes || '').trim()) { S.errs.notes = 'Upload your discovery notes first. The draft uses only what is in them.'; return 'notes'; }
+  return null;
+}
+function startGenerate() {
+  if (S.gen && S.gen.running) { toast('A draft is already running'); return; }
+  const bad = validate();
+  if (bad) { S.tab = 'inputs'; renderTop(); renderPage(); const el = $('#f-' + bad); el && el.focus(); toast('A few details are needed before drafting'); return; }
+  const pick = mode => ({ label: mode });
+  const go = mode => { generate(mode); };
+  modal({ title: 'Full draft or outline?', body: h('div', {},
+    h('p', { class: 'muted small' }, 'Choose for this run. ' + (S.draft ? 'This replaces the current draft; the previous version is kept for one-step restore.' : '')),
+    h('div', { class: 'choices' },
+      h('button', { class: 'choice', onclick: e => { e.target.closest('.ov').remove(); go('full'); } }, h('b', {}, 'Full draft'), h('span', { class: 'small muted' }, 'Client-ready prose across all three sections. Use when you are close to submitting.')),
+      h('button', { class: 'choice', onclick: e => { e.target.closest('.ov').remove(); go('outline'); } }, h('b', {}, 'Outline'), h('span', { class: 'small muted' }, 'Terse bullets for each layer so you can align on structure and content before writing prose.')))),
+    actions: [{ label: 'Cancel' }] });
+}
+async function generate(mode) {
+  const p = S.cur; const src = buildSources();
+  if (S.draft) S.prevJson = JSON.stringify(S.draft);
+  const d = { mode, generatedAt: Date.now(), customer: p.customer, impl: p.impl, docs: src.names, trimmed: src.trimmed, s1: null, s2: null, s3: null, s4: null, qaStale: false };
+  S.draft = d; S.tab = 'draft'; S.gen = { running: true, stage: 0, chars: 0, abort: new AbortController(), error: null, note: '' };
+  renderTop(); renderPage();
+  try {
+    for (let i = 0; i < STAGES.length; i++) {
+      S.gen.stage = i; S.gen.chars = 0; genStripRefresh();
+      d[STAGES[i][0]] = await runStage(d, src, STAGES[i][0]);
+      queueDraft(); renderPage();
+    }
+    S.gen.stage = 4;
+  } catch (e) {
+    S.gen.error = e.name === 'AbortError' || e.code === 'aborted' ? 'Cancelled. Completed sections are kept; use Revise to generate the rest.' : (e.code === 'not_granted' ? 'Permission to draft with Claude was not granted.' : e.code === 'rate_limited' ? 'Rate limited. Wait a minute, then regenerate the missing sections.' : e.message || 'Drafting failed.');
+  } finally { S.gen.running = false; queueDraft(); renderPage(); }
+}
+async function reviseSection(key, instr) {
+  const d = S.draft; if (!d || (S.gen && S.gen.running)) return;
+  const src = buildSources(); S.prevJson = JSON.stringify(d);
+  const idx = STAGES.findIndex(s => s[0] === key);
+  S.gen = { running: true, stage: idx, chars: 0, abort: new AbortController(), error: null, note: '', single: true }; renderPage();
+  try { d[key] = await runStage(d, src, key, instr); if (key !== 's4') d.qaStale = true; else d.qaStale = false; toast('Section updated'); }
+  catch (e) { S.gen.error = e.name === 'AbortError' ? 'Cancelled.' : e.message; }
+  finally { S.gen.running = false; queueDraft(); renderPage(); }
+}
+
+/* ============ draft view ============ */
+function genStripRefresh() {
+  const el = $('#genstrip'); if (!el) return; el.replaceWith(genStrip());
+}
+function genStrip() {
+  const g = S.gen; const d = S.draft;
+  if (!g || (!g.running && !g.error)) return h('div', { id: 'genstrip' });
+  return h('div', { id: 'genstrip' },
+    h('div', { class: 'strip' }, STAGES.map(([k, name], i) => {
+      const done = d && d[k]; const active = g.running && g.stage === i; const fail = g.error && g.stage === i && !done;
+      return h('div', { class: 'step' + (active ? ' active' : done ? ' done' : fail ? ' fail' : '') },
+        h('b', {}, (done ? '✓ ' : '') + name), h('span', { class: 'small muted' }, active ? (g.note || (g.chars ? 'Writing… ' + fmtK(g.chars) + ' chars' : 'Starting…')) : done ? 'Done' : fail ? 'Stopped' : 'Waiting'), active ? h('div', { class: 'bar' }, h('i')) : null);
+    })),
+    g.running ? h('div', { class: 'row', style: 'margin-bottom:14px' }, h('button', { class: 'btn sm', onclick: () => g.abort.abort() }, 'Cancel'), h('span', { class: 'small muted' }, 'Each section is written with the previous one as context, so terminology stays consistent.')) : null,
+    g.error ? h('div', { class: 'banner warn' }, g.error) : null);
+}
+function onEdit() { S.draft.qaDirty = true; queueDraft(); clearTimeout(onEdit.t); onEdit.t = setTimeout(wrapRefresh, 400); }
+function ed(obj, key, o = {}) {
+  const box = h('div', { class: 'ed ' + (o.cls || ''), tabindex: '0', role: 'textbox', 'aria-label': o.label || 'Editable text. Press Enter to edit.' });
+  const paint = () => { box.replaceChildren(); const v = obj[key]; if (!v || !S_(v).trim()) box.append(h('span', { class: 'ph' }, o.ph || 'Click to add')); else box.append(o.single ? tokens(S_(v)) : rich(S_(v))); };
+  const start = () => {
+    if (box.dataset.editing) return; box.dataset.editing = '1';
+    const ta = o.single ? h('input', { class: 'ed-in', type: 'text' }) : h('textarea', { class: 'ed-in', rows: 3 }); ta.value = obj[key] || '';
+    box.replaceChildren(ta); const fit = () => { if (!o.single) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 4 + 'px'; } };
+    ta.addEventListener('input', fit);
+    ta.addEventListener('blur', () => { const nv = ta.value; delete box.dataset.editing; if (nv !== (obj[key] || '')) { obj[key] = nv; if (o.after) o.after(); onEdit(); } paint(); });
+    ta.addEventListener('keydown', e => { if (e.key === 'Escape') { ta.value = obj[key] || ''; ta.blur(); } if (o.single && e.key === 'Enter') { e.preventDefault(); ta.blur(); } });
+    ta.focus(); fit();
+  };
+  box.addEventListener('click', e => { if (!e.target.closest('button')) start(); });
+  box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === box) { e.preventDefault(); start(); } });
+  paint(); return box;
+}
+function tokens(text) {
+  const f = document.createDocumentFragment(); const re = /\[(GAP:[^\]]*|PROPOSED|CONFIRM)\]/g; let i = 0, m;
+  while ((m = re.exec(text))) { if (m.index > i) f.append(text.slice(i, m.index)); f.append(h('span', { class: m[1].startsWith('GAP') ? 'gap' : 'tagtxt' }, m[0])); i = m.index + m[0].length; }
+  if (i < text.length) f.append(text.slice(i)); return f;
+}
+function rich(text) {
+  const f = document.createDocumentFragment();
+  text.split(/\n{2,}/).forEach(par => { const lines = par.split('\n').filter(l => l.trim());
+    if (lines.length && lines.every(l => /^\s*[-•]\s+/.test(l))) f.append(h('ul', {}, lines.map(l => h('li', {}, tokens(l.replace(/^\s*[-•]\s+/, ''))))));
+    else if (lines.length) f.append(h('p', {}, tokens(lines.join(' ')))); });
+  return f;
+}
+function rerender() { renderPage(); }
+function draftView() {
+  const d = S.draft; const g = S.gen;
+  if (!d) return h('div', {}, h('div', { class: 'empty' }, h('h2', {}, 'No draft yet'), h('p', {}, 'Add notes and documents on the Inputs tab, then generate.'), h('button', { class: 'btn primary', onclick: startGenerate }, 'Generate Draft')));
+  const busy = g && g.running;
+  const tb = h('div', { class: 'tbar' },
+    h('button', { class: 'btn primary', onclick: startGenerate, disabled: busy }, 'Regenerate Draft'),
+    h('button', { class: 'btn dark', onclick: () => copyText(toMarkdown(d, S.includeReview), 'Markdown copied') }, 'Copy all'),
+    h('button', { class: 'btn', onclick: () => copyFormatted(d) }, 'Copy formatted'),
+    h('button', { class: 'btn', onclick: () => saveDownload((d.customer || 'proposal').replace(/[^\w-]+/g, '_') + '-scoping-sections.md', toMarkdown(d, S.includeReview), 'text/markdown') }, 'Download .md'),
+    h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
+    h('span', { class: 'spacer' }),
+    S.prevJson ? h('button', { class: 'btn sm', onclick: restorePrev, disabled: busy }, 'Restore previous') : null,
+    h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise' : 'Revise'));
+  const parts = [h('div', { class: 'small muted', style: 'margin-bottom:10px' }, (d.mode === 'outline' ? 'Outline' : 'Full draft') + ' · generated ' + ago(d.generatedAt) + ' · ' + d.customer + ' · click any text to edit' + (d.docs && d.docs.length ? ' · ' + d.docs.length + ' document(s) used' : '')), tb];
+  if (S.reviseOpen) parts.push(reviseCard(busy));
+  if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Condensed to fit: ' + d.trimmed.join(', ') + '. Remove less relevant documents on the Inputs tab for fuller coverage.'));
+  if (d.qaStale) parts.push(h('div', { class: 'banner warn' }, 'Sections changed since the review ran. Re-run the review (Revise → Review) so gaps, conflicts and risks are current. Pillars and Out of Scope should also be checked against any changed Solution Design.'));
+  parts.push(genStrip());
+  if (d.s1) parts.push(sec1(d)); if (d.s2) parts.push(sec2(d)); if (d.s3) parts.push(sec3(d)); if (d.s4 || d.s3) parts.push(h('div', { id: 'wrapup' }, wrapup(d)));
+  return h('div', {}, parts);
+}
+function reviseCard(busy) {
+  const sel = h('select', {}, h('option', { value: '' }, 'Choose section…'), ...STAGES.map(([k, n]) => h('option', { value: k }, k === 's4' ? 'Review (re-run gaps, conflicts, risks)' : n)));
+  const ins = h('textarea', { rows: 3, placeholder: 'What should change? e.g. "Lead the summary with the compliance outcome", "Pillar 3 is too technical", "Merge pillars 4 and 5". Leave blank to regenerate the section from your notes.' });
+  return h('div', { class: 'card' }, h('h2', {}, 'Revise a section'), h('p', { class: 'hint' }, 'Applies your instruction to one section without touching the others. Your manual edits in that section are used as the starting point when you give an instruction.'),
+    h('div', { class: 'grid2' }, h('div', {}, h('label', { class: 'l' }, 'Section'), sel), h('div', {})), h('div', { style: 'height:10px' }), ins,
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn dark', disabled: busy, onclick: () => { if (!sel.value) { toast('Choose a section first'); return; } const bad = validate(); if (bad) { S.tab = 'inputs'; renderTop(); renderPage(); return; } reviseSection(sel.value, ins.value.trim()); } }, 'Apply')));
+}
+function restorePrev() {
+  try { const cur = JSON.stringify(S.draft); S.draft = JSON.parse(S.prevJson); S.prevJson = cur; queueDraft(); rerender(); toast('Restored the previous version'); } catch (e) { toast('Nothing to restore'); }
+}
+function secWrap(num, title, key, d, body) {
+  return h('section', { class: 'sec', 'aria-label': title }, h('div', { class: 'sechead' }, h('div', {}, h('div', { class: 'k' }, 'Section ' + num), h('h2', {}, title)), h('span', { class: 'spacer' }),
+    h('button', { class: 'btn sm', onclick: () => copyText(sectionMd(d, key), title + ' copied') }, 'Copy')), h('div', { class: 'secbody' }, body));
+}
+function sub(title, ...kids) { return h('div', { class: 'blk' }, h('h3', {}, title), ...kids); }
+function delBtn(fn, label) { return h('button', { class: 'x', title: 'Remove', 'aria-label': label || 'Remove', onclick: fn }, '×'); }
+function sec1(d) {
+  const s = d.s1; const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s.architecture.mermaid;
+  setTimeout(() => renderDiagram(box, s.architecture.mermaid), 0);
+  return secWrap(1, 'Solution Design', 's1', d, [
+    sub('Summary', ed(s, 'summary', { label: 'Summary' })),
+    sub('Capabilities in scope', ed(s, 'capabilities')),
+    sub('Data model and dependencies', ed(s, 'data_model')),
+    sub('Integration landscape and data flows', ed(s, 'integrations'),
+      s.data_flows.length ? h('table', { class: 'flows' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Data', 'Mechanism', ''].map(x => h('th', {}, x)))),
+        h('tbody', {}, s.data_flows.map((f, i) => h('tr', {}, ['from', 'to', 'data', 'mechanism'].map(k => h('td', {}, ed(f, k, { single: true, ph: '—' }))), h('td', {}, delBtn(() => { s.data_flows.splice(i, 1); onEdit(); rerender(); }, 'Remove flow')))))) : null,
+      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s.data_flows.push({ from: '', to: '', data: '', mechanism: '' }); onEdit(); rerender(); } }, '+ Add flow'))),
+    sub('Key design points', h('div', { class: 'dps' }, s.design_points.map((x, i) => h('div', { class: 'dp' }, h('div', { style: 'display:flex;gap:8px' }, h('div', { style: 'flex:1' }, h('b', {}, ed(x, 'point', { single: true })), h('div', { class: 'small muted' }, h('span', { style: 'font-weight:700' }, 'Why: '), ed(x, 'rationale', { single: true, cls: '' }))), delBtn(() => { s.design_points.splice(i, 1); onEdit(); rerender(); }, 'Remove design point')))),
+      h('div', {}, h('button', { class: 'btn sm', onclick: () => { s.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add design point')))),
+    sub('Architecture', box, h('div', { style: 'margin-top:10px' }, ed(s.architecture, 'description', { ph: 'Describe the diagram' })),
+      h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render')))),
+    s.glossary.length ? h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s.glossary.length + ')'), h('div', { class: 'glos' }, s.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null)))) : null
+  ]);
+}
+async function renderDiagram(box, code) {
+  box.textContent = 'Rendering diagram…';
+  try {
+    await loadScript('https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js');
+    if (!S.mInit) { mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: 'Montserrat, sans-serif', themeVariables: { primaryColor: '#F0F3F6', primaryBorderColor: '#13294B', primaryTextColor: '#13294B', lineColor: '#32556C', secondaryColor: '#C5CFD7', tertiaryColor: '#ffffff', clusterBkg: '#ffffff', clusterBorder: '#77B0CC' } }); S.mInit = true; }
+    const id = 'mmd' + (++S.mid); const { svg } = await mermaid.render(id, code); box.innerHTML = svg;
+  } catch (e) {
+    document.querySelectorAll('[id^=dmmd]').forEach(n => n.remove());
+    box.replaceChildren(h('div', { class: 'diag-err' }, 'The diagram could not be rendered. Open "Edit diagram code" below, fix it and re-render, or use the description. ' + (e && e.message ? '(' + String(e.message).slice(0, 120) + ')' : '')));
+  }
+}
+function sec2(d) {
+  const ps = d.s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
+  return secWrap(2, 'Engagement Pillars', 's2', d, [
+    h('div', { class: 'pillars' }, ps.map((p, i) => {
+      const dw = wc(p.description); const ok = d.mode === 'outline' || (dw >= 30 && dw <= 50);
+      const open = S.openP.has(i);
+      return h('div', { class: 'pillar' },
+        h('div', { class: 'ph-head' }, h('div', { class: 'num' }, p.n),
+          h('div', {}, h('div', { class: 'ptitle' }, ed(p, 'title', { single: true, ph: 'Pillar title' })), h('div', { class: 'pdesc' }, ed(p, 'description', { ph: 'Description' })),
+            h('div', { class: 'pmeta' }, h('span', { class: 'wc' + (ok ? '' : ' bad'), title: 'Target 30–50 words' }, dw + ' words'), p.traces_to ? h('span', { class: 'trace' }, 'Traces to: ' + p.traces_to) : null,
+              h('button', { class: 'x', title: 'Remove pillar', onclick: () => { if (ps.length && confirm0(`Remove pillar "${p.title}"?`)) { ps.splice(i, 1); renum(); onEdit(); rerender(); } } }, 'Remove pillar')),
+            p.gaps.length ? h('div', { style: 'margin-top:6px' }, p.gaps.map((g, gi) => ed(p.gaps, gi, { single: true }))) : null)),
+        h('div', { class: 'tilebar' }, h('button', { class: 'tg', 'aria-expanded': String(open), onclick: () => { open ? S.openP.delete(i) : S.openP.add(i); rerender(); } }, (open ? '▾ ' : '▸ ') + 'Capabilities (' + p.tiles.length + ')')),
+        open ? h('div', { class: 'tiles' }, p.tiles.map((t, ti) => { const w = wc(t); return h('div', { class: 'tile' + (w < 2 || w > 6 ? ' bad' : '') }, ed(p.tiles, ti, { single: true, ph: 'Tile' }), delBtn(() => { p.tiles.splice(ti, 1); onEdit(); rerender(); }, 'Remove tile')); }),
+          h('button', { class: 'btn sm', onclick: () => { p.tiles.push(''); onEdit(); rerender(); } }, '+ Add tile')) : null);
+    })),
+    h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn sm', onclick: () => { ps.push({ n: ps.length + 1, title: '', description: '', traces_to: '', tiles: [], gaps: [] }); S.openP.add(ps.length - 1); onEdit(); rerender(); } }, '+ Add pillar'))
+  ]);
+}
+function confirm0(msg) { return true; }
+function flagChip(item, flag, label) { return item[flag] ? h('button', { class: 'chipbtn', title: 'Click to clear once confirmed with the client or team', onclick: e => { e.stopPropagation(); item[flag] = false; onEdit(); rerender(); } }, label) : null; }
+function sec3(d) {
+  const s = d.s3;
+  return secWrap(3, 'Assumptions and Out of Scope', 's3', d, [
+    sub('Assumptions', h('div', { class: 'cats' }, s.assumptions.map(c => h('div', { class: 'cat' }, h('h4', {}, c.category),
+      c.items.map((it, i) => h('div', { class: 'li' }, flagChip(it, 'proposed', 'PROPOSED'), ed(it, 'text'), delBtn(() => { c.items.splice(i, 1); onEdit(); rerender(); }, 'Remove assumption'))),
+      h('button', { class: 'btn sm', onclick: () => { c.items.push({ text: '', proposed: false }); onEdit(); rerender(); } }, '+ Add'))))),
+    sub('Out of scope', h('div', { class: 'oos' }, s.out_of_scope.map((it, i) => h('div', { class: 'li' }, flagChip(it, 'confirm', 'CONFIRM'), h('div', { style: 'flex:1' }, ed(it, 'text'), h('div', { class: 'pathn' }, ed(it, 'path', { single: true, ph: 'Path: future phase or change order (optional)' }))), delBtn(() => { s.out_of_scope.splice(i, 1); onEdit(); rerender(); }, 'Remove item')))),
+      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s.out_of_scope.push({ text: 'Not included: ', confirm: false, path: '' }); onEdit(); rerender(); } }, '+ Add item')))
+  ]);
+}
+/* gaps, conflicts, risks */
+function collectGaps(d) {
+  const out = []; const add = (loc, t) => { const re = /\[GAP:\s*([^\]]*)\]/g; let m; while ((m = re.exec(S_(t)))) out.push({ loc, q: m[1].trim() }); };
+  if (d.s1) { const s = d.s1; add('Solution Design · Summary', s.summary); add('Solution Design · Capabilities', s.capabilities); add('Solution Design · Data model', s.data_model); add('Solution Design · Integrations', s.integrations);
+    s.data_flows.forEach(f => add('Solution Design · Data flows', f.mechanism + ' ' + f.data)); s.design_points.forEach(x => add('Solution Design · Design points', x.point + ' ' + x.rationale)); add('Solution Design · Architecture', s.architecture.description); }
+  if (d.s2) d.s2.pillars.forEach(p => { add('Pillar ' + p.n + ' · ' + p.title, p.description); p.tiles.forEach(t => add('Pillar ' + p.n + ' · ' + p.title, t)); p.gaps.forEach(g => add('Pillar ' + p.n + ' · ' + p.title, g)); });
+  if (d.s3) { d.s3.assumptions.forEach(c => c.items.forEach(i => add('Assumptions · ' + c.category, i.text))); d.s3.out_of_scope.forEach(i => add('Out of scope', i.text + ' ' + i.path)); }
+  if (d.s4) d.s4.extra_gaps.forEach(g => { if (g.question.trim()) out.push({ loc: (g.section || 'Review') + ' · not yet marked in text', q: g.question.replace(/^\[GAP:\s*|\]$/g, '').trim() }); });
+  const seen = new Set(); return out.filter(g => { const k = g.q.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+function wrapup(d) {
+  const gaps = collectGaps(d); const s4 = d.s4;
+  const blocks = [h('div', { class: 'card wrap' }, h('div', { class: 'row' }, h('h3', {}, '1 · Open gaps (' + gaps.length + ')'), h('span', { class: 'spacer' }), gaps.length ? h('button', { class: 'btn sm', onclick: () => copyText(gaps.map((g, i) => (i + 1) + '. ' + g.q).join('\n'), 'Questions copied') }, 'Copy as questions') : null),
+    gaps.length ? h('div', { class: 'grow' }, gaps.map(g => h('div', { class: 'gi' }, h('div', { class: 'loc' }, g.loc), g.q))) : h('p', { class: 'muted' }, 'No open gaps. Resolve a gap by editing its text above; it drops off this list.'))];
+  if (s4) {
+    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Where your notes conflict (' + s4.conflicts.length + ')'),
+      s4.conflicts.length ? h('div', { class: 'grow' }, s4.conflicts.map(c => h('div', { class: 'gi' }, h('b', {}, c.issue), h('div', {}, c.detail)))) : h('p', { class: 'muted' }, 'No conflicts found between your notes, the client documents and the draft.')));
+    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '3 · Assumptions with delivery or pricing risk (' + s4.risks.length + ')'),
+      s4.risks.length ? h('div', { class: 'grow' }, s4.risks.map(r => h('div', { class: 'rk' }, h('div', { class: 'row' }, h('span', { class: 'badge' + (r.risk === 'pricing' || r.risk === 'both' ? '' : ' soft') }, (r.risk || 'risk').toUpperCase()), h('b', {}, r.assumption)), h('div', { style: 'margin-top:4px' }, r.why), r.action ? h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Confirm / price in: ' + r.action) : null))) : h('p', { class: 'muted' }, 'None flagged.')));
+    if (s4.consistency.length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Consistency checks (' + s4.consistency.length + ')'), h('div', { class: 'grow' }, s4.consistency.map(c => h('div', { class: 'rk' }, c.issue, c.fix ? h('div', { class: 'small muted' }, 'Fix: ' + c.fix) : null)))));
+  } else blocks.push(h('div', { class: 'banner' }, 'The review of conflicts and risks has not been run. Use Revise → Review.'));
+  return h('div', {}, h('div', { class: 'small muted', style: 'margin:0 0 8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase' }, 'Before this goes out'), blocks);
+}
+function wrapRefresh() { const w = $('#wrapup'); if (w && S.draft) w.replaceChildren(wrapup(S.draft)); }
+
+/* ============ export ============ */
+function sectionMd(d, key) {
+  const L = [];
+  if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
+    if (s.data_flows.length) { L.push(''); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }
+    L.push('', '### Key design points'); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`));
+    L.push('', '### Architecture', '', s.architecture.description, '', '```mermaid', s.architecture.mermaid, '```', ''); }
+  if (key === 's2' && d.s2) { L.push('## Section 2: Engagement Pillars', ''); d.s2.pillars.forEach(p => { L.push(`### ${p.n}. ${p.title}`, p.description, ''); p.tiles.forEach(t => L.push('- ' + t)); p.gaps.forEach(g => L.push('- ' + g)); L.push(''); }); }
+  if (key === 's3' && d.s3) { L.push('## Section 3: Assumptions and Out of Scope', '', '### Assumptions'); d.s3.assumptions.forEach(c => { L.push('', '#### ' + c.category); c.items.forEach(i => L.push('- ' + (i.proposed ? '[PROPOSED] ' : '') + i.text)); });
+    L.push('', '### Out of scope'); d.s3.out_of_scope.forEach(i => L.push('- ' + (i.confirm ? '[CONFIRM] ' : '') + i.text + (i.path ? ' ' + i.path : ''))); L.push(''); }
+  return L.join('\n');
+}
+function reviewMd(d) {
+  const L = ['## Internal review notes (remove before sending to the client)', '']; const gaps = collectGaps(d);
+  L.push('### 1. Open gaps'); gaps.length ? gaps.forEach((g, i) => L.push(`${i + 1}. ${g.q}  _(${g.loc})_`)) : L.push('None.');
+  if (d.s4) { L.push('', '### 2. Conflicts in the notes'); d.s4.conflicts.length ? d.s4.conflicts.forEach(c => L.push(`- **${c.issue}:** ${c.detail}`)) : L.push('None found.');
+    L.push('', '### 3. Assumptions with delivery or pricing risk'); d.s4.risks.length ? d.s4.risks.forEach(r => L.push(`- **[${(r.risk || '').toUpperCase()}] ${r.assumption}** — ${r.why}${r.action ? ' Confirm / price in: ' + r.action : ''}`)) : L.push('None flagged.');
+    if (d.s4.consistency.length) { L.push('', '### Consistency checks'); d.s4.consistency.forEach(c => L.push(`- ${c.issue}${c.fix ? ' — Fix: ' + c.fix : ''}`)); } }
+  return L.join('\n');
+}
+function toMarkdown(d, review) {
+  const L = [`# ${d.customer}: Scoping Sections`, '', `**Salesforce implementation:** ${d.impl}`, ''];
+  ['s1', 's2', 's3'].forEach(k => { if (d[k]) L.push(sectionMd(d, k)); }); if (review) L.push(reviewMd(d)); return L.join('\n');
+}
+function mdToHtml(md) {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const inl = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/_\(([^)]*)\)_/g, '<i>($1)</i>');
+  let out = '', ul = false, code = false;
+  md.split('\n').forEach(l => {
+    if (l.startsWith('```')) { out += code ? '</pre>' : (ul ? (ul = false, '</ul>') : '') + '<pre>'; code = !code; return; }
+    if (code) { out += esc(l) + '\n'; return; }
+    const hd = l.match(/^(#{1,4}) (.*)/); const li = l.match(/^- (.*)/); const ol = l.match(/^\d+\. (.*)/);
+    if (li || ol) { if (!ul) { out += '<ul>'; ul = true; } out += '<li>' + inl((li || ol)[1]) + '</li>'; return; }
+    if (ul) { out += '</ul>'; ul = false; }
+    if (hd) out += `<h${hd[1].length}>` + inl(hd[2]) + `</h${hd[1].length}>`; else if (l.trim()) out += '<p>' + inl(l) + '</p>';
+  });
+  return out + (ul ? '</ul>' : '');
+}
+async function copyFormatted(d) {
+  const md = toMarkdown(d, S.includeReview); const html = '<div style="font-family:Montserrat,Arial,sans-serif">' + mdToHtml(md) + '</div>';
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([md], { type: 'text/plain' }) })]); toast('Copied. Paste into Word or Docs; the diagram pastes as Mermaid code.', 4500); }
+  catch (e) { copyText(md, 'Formatted copy unavailable; Markdown copied instead'); }
+}
+
+init();
+</script>
+</body>
+</html>
