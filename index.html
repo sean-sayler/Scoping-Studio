@@ -289,6 +289,11 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-pdetail .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .d-pdetail p{margin:4px 0 0}
 .d-phint{margin-top:6px}
+.d-pwrap{position:relative;min-height:240px}
+.d-helpbtn{position:absolute;top:8px;right:8px;z-index:3;width:26px;height:26px;border-radius:50%;border:1px solid var(--navy);background:#fff;color:var(--navy);font-weight:800;font-size:13px;cursor:pointer;padding:0;line-height:1}
+.d-helpbtn:hover{background:var(--bg)}
+.d-help{position:absolute;top:40px;right:8px;z-index:3;width:min(340px,86%);background:#fff;border:1px solid var(--navy);border-radius:10px;box-shadow:0 6px 20px rgba(19,41,75,.22);padding:12px 14px;font-size:13px;line-height:1.5;color:var(--navy)}
+.d-help p{margin:6px 0 0}
 .d-step{cursor:pointer}
 .d-step.on{border-left-color:var(--navy);background:#fff;box-shadow:0 0 0 2px var(--soft)}
 .d-lanes{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
@@ -1544,7 +1549,7 @@ function processCard(d, p, i, list) {
   const drawDetail = () => {
     if (S.static) { detail.textContent = 'Click a step in the diagram to see its description.'; return; }
     const s = sel(); detail.className = s || S.static ? 'd-pdetail' : 'd-phint';
-    if (p.lucid) { if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step above to read its description. To change steps, edit the diagram in Lucidchart and choose Sync From Lucidchart.')); return; }
+    if (p.lucid) { if (!s) { detail.replaceChildren(); return; }
       const ln = (p.lanes.find(l => l.id === s.lane) || {}).name || '', nx = procEdges(p).filter(e => e.from === p.steps.indexOf(s)).map(e => stepIdx(p.steps[e.to]) + '. ' + p.steps[e.to].title + (e.label ? ' (' + e.label + ')' : ''));
       detail.replaceChildren(h('div', { class: 'd-split' }, h('div', { class: 'd-stephd', style: 'flex:1;margin:0' }, 'Step ' + stepIdx(s)), h('button', { class: 'btn sm', onclick: () => { S.selStep[p.id] = null; drawAll(); } }, 'Close')),
         h('p', { style: 'margin:6px 0 2px;font-weight:700' }, s.title), h('p', { class: 'd-why', style: 'margin:0 0 6px' }, s.description || 'No description yet. Add a note to this shape in Lucidchart, then sync.'),
@@ -1574,7 +1579,12 @@ function processCard(d, p, i, list) {
         p.lucid ? null : h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: e => { e.stopPropagation(); move(j, -1); } }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: e => { e.stopPropagation(); move(j, 1); } }, '›'),
           h('button', { class: 'x', 'aria-label': 'Remove step', onclick: e => { e.stopPropagation(); p.steps.forEach(x => { if (x.next) x.next = x.next.filter(n => n.to !== s.id); }); p.steps.splice(j, 1); if (S.selStep[p.id] === s.id) S.selStep[p.id] = null; onEdit(); drawAll(); } }, '×'))))));
   };
-  const drawAll = () => { drawTiles(); drawDiagram(); drawDetail(); };
+  const helpBox = h('div', { class: 'd-help', hidden: true, role: 'note' }), helpBtn = h('button', { class: 'd-helpbtn', 'aria-label': 'About this diagram', title: 'About this diagram', 'aria-expanded': 'false', onclick: () => { const open = helpBox.hidden; helpBox.hidden = !open; helpBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); } }, '?');
+  const drawHelp = () => helpBox.replaceChildren(p.lucid
+    ? h('div', {}, h('b', {}, 'About this diagram'), h('p', {}, 'Claude created this diagram in Lucidchart in the Torrent colors. Choose Open In Lucidchart to edit it: move, add or remove shapes, change labels or connectors, or add a note to a shape for its description.'),
+      h('p', {}, 'Then choose Sync From Lucidchart. The steps and the picture here update to match. They also sync when you open the project.'), h('p', {}, 'Click a step in the list above to read its description. Steps here are read-only: change them in Lucidchart.'))
+    : h('div', {}, h('b', {}, 'About this diagram'), h('p', {}, 'Create In Lucidchart builds an editable swimlane diagram in your Lucid account, in the Torrent colors, from the steps above. After that, edit it in Lucidchart and sync the changes back here.')));
+  const drawAll = () => { drawTiles(); drawDiagram(); drawDetail(); drawHelp(); };
   drawAll();
   const laneBar = S.static || p.lucid ? null : h('div', { class: 'd-lanes' }, h('span', { class: 'd-stephd', style: 'margin:0' }, 'Lanes'), ...p.lanes.map((l, k) => h('span', { class: 'd-lane' }, ed(l, 'name', { single: true, ph: 'Lane' }), p.lanes.length > 1 ? h('button', { class: 'x', 'aria-label': 'Remove lane', onclick: () => { p.lanes.splice(k, 1); ensureProc(p); onEdit(); rerender(); } }, '×') : null)),
     h('button', { class: 'btn sm', onclick: () => { p.lanes.push({ id: uid(), name: 'New lane' }); onEdit(); rerender(); } }, '+ Add Lane'));
@@ -1589,9 +1599,8 @@ function processCard(d, p, i, list) {
         p.lucid ? null : h('button', { class: 'btn sm dark', disabled: busy || lbusy || !p.steps.length, onclick: () => lucidCreate(d, p) }, lbusy ? 'Working' : 'Create In Lucidchart'),
         p.lucid && p.lucid.url ? h('a', { class: 'btn sm dark', href: p.lucid.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open In Lucidchart') : null,
         p.lucid ? h('button', { class: 'btn sm', disabled: lbusy, onclick: () => lucidSync(p, true) }, lbusy ? 'Working' : 'Sync From Lucidchart') : null,
-        p.lucid ? h('button', { class: 'btn sm', disabled: busy || lbusy, title: 'Claude rewrites the steps from the process description and builds a new Lucidchart diagram', onclick: () => { if (confirm('Claude will rewrite the steps from the process description and build a new Lucidchart diagram. Changes you made in the current diagram are not copied over, and the old one stays in your Lucid account. Continue?')) genProcess(d, p, 'description').then(() => { if (p.steps.length) lucidCreate(d, p); }); } }, busy ? 'Working' : 'Regenerate With Claude') : null),
-      h('p', { class: 'small muted', style: 'margin:6px 0 0' }, p.lucid ? 'Claude created this diagram in Lucidchart. Edit it there (move, add or remove shapes, change labels or connectors, or add a note to a shape for its description), then choose Sync From Lucidchart. The steps and picture here update to match. Steps also sync when you open the project.' : 'Create In Lucidchart builds an editable swimlane diagram in your Lucid account in the Torrent colors, from the steps above.'))),
-    h('div', { class: 'd-pwrap' }, dg), detail);
+        p.lucid ? h('button', { class: 'btn sm', disabled: busy || lbusy, title: 'Claude rewrites the steps from the process description and builds a new Lucidchart diagram', onclick: () => { if (confirm('Claude will rewrite the steps from the process description and build a new Lucidchart diagram. Changes you made in the current diagram are not copied over, and the old one stays in your Lucid account. Continue?')) genProcess(d, p, 'description').then(() => { if (p.steps.length) lucidCreate(d, p); }); } }, busy ? 'Working' : 'Regenerate With Claude') : null),)),
+    h('div', { class: 'd-pwrap' }, S.static ? null : helpBtn, S.static ? null : helpBox, dg), detail);
 }
 function buildDoc(d) {
   const s1 = d.s1, s2 = d.s2, s3 = d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
