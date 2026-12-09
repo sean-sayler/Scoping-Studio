@@ -1262,12 +1262,16 @@ function addProcessModal(d) {
   const drawSug = () => sugBox.replaceChildren(...sug.map((x, i) => h('label', { class: 'd-sugrow' }, h('input', { type: 'checkbox', checked: picked.has(i), onchange: e => { e.target.checked ? picked.add(i) : picked.delete(i); } }),
     h('div', {}, h('b', {}, x.title), h('div', { class: 'small' }, x.description), h('div', { class: 'small muted' }, x.steps.length + ' steps' + (x.basis ? ' · ' + x.basis : ''))))));
   let sBtn; const ti = h('input', { type: 'text', placeholder: 'e.g. Quote request to approval' }); const de = h('textarea', { rows: 4, placeholder: 'Describe the process in your own words. Claude will write the steps and draw the diagram.' });
-  const load = async () => { sBtn.disabled = true; sug = []; picked = new Set(); sugBox.replaceChildren(h('p', { class: 'small muted' }, 'Claude is reading your notes and documents…'));
-    try { sug = await suggestProcesses(d); picked = new Set(sug.map((_, i) => i)); drawSug(); if (!sug.length) sugBox.replaceChildren(h('p', { class: 'small muted' }, 'No processes are described in your sources yet. Describe one below instead.')); }
+  const pid = S.cur.id; S.sugCache = S.sugCache || {};
+  const load = async (force) => { sBtn.disabled = true; sug = []; picked = new Set();
+    const cached = S.sugCache[pid]; const have = new Set((d.s1.processes || []).map(x => x.title.trim().toLowerCase()));
+    if (cached && force !== true) { sug = cached.filter(x => !have.has(x.title.trim().toLowerCase())); picked = new Set(sug.map((_, i) => i)); drawSug(); if (!sug.length) sugBox.replaceChildren(h('p', { class: 'small muted' }, 'All suggestions have been added. Choose Refresh Suggestions for more, or describe one below.')); sBtn.disabled = false; return; }
+    sugBox.replaceChildren(h('p', { class: 'small muted' }, 'Claude is reading your notes and documents…'));
+    try { sug = await suggestProcesses(d); S.sugCache[pid] = sug.slice(); picked = new Set(sug.map((_, i) => i)); drawSug(); if (!sug.length) sugBox.replaceChildren(h('p', { class: 'small muted' }, 'No processes are described in your sources yet. Describe one below instead.')); }
     catch (e) { sugBox.replaceChildren(h('p', { class: 'small muted' }, (e.message || 'Could not read the sources') + ' You can still describe a process below.')); }
     sBtn.disabled = false; };
   const m = modal({ title: 'Add Process Diagram', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' },
-    h('div', { class: 'd-split' }, h('div', { class: 'small', style: 'font-weight:700;flex:1' }, 'Suggested From Your Notes And Documents'), sBtn = h('button', { class: 'btn sm', onclick: load }, 'Refresh Suggestions')),
+    h('div', { class: 'd-split' }, h('div', { class: 'small', style: 'font-weight:700;flex:1' }, 'Suggested From Your Notes And Documents'), sBtn = h('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh Suggestions')),
     sugBox,
     h('hr', { style: 'border:0;border-top:1px solid var(--line);width:100%' }),
     h('div', { class: 'small', style: 'font-weight:700' }, 'Or Describe One Yourself'), ti, de),
@@ -1280,7 +1284,7 @@ function addProcessModal(d) {
         add.forEach(p => list.push(p)); onEdit(); rerender();
         (async () => { for (const p of add) await genProcess(d, p, p.steps.length ? 'steps' : 'description'); })();
       } }] });
-  load();
+  load(false);
 }
 function diagramBox(did, holder, field, emptyMsg) {
   const code = holder[field] || '';
