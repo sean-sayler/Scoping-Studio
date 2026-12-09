@@ -171,6 +171,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .grow{display:grid;gap:8px}
 .gi{border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:0 8px 8px 0;padding:8px 12px;background:#fff}
 .gp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}.gp-box{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;background:#F0F3F6;max-height:220px;overflow:auto}.gp-box.new{background:#EAF2F7;border-color:#77B0CC}.gp-box p{margin:4px 0}.gp-box ul{margin:4px 0;padding-left:18px}@media(max-width:700px){.gp{grid-template-columns:1fr}}
+.rk.is-done,.gi.is-done{opacity:.7}.resolved-box{margin-top:10px}.resolved-box summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--slate)}
 .gi .loc{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);font-weight:700}
 .rk{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
 /* modal / toast */
@@ -1875,6 +1876,19 @@ function collectGaps(d) {
   if (d.s4) d.s4.extra_gaps.forEach(g => { if (g.question.trim()) out.push({ extra: true, loc: (g.section || 'Review') + ' · not yet marked in text', q: g.question.replace(/^\[GAP:\s*|\]$/g, '').trim() }); });
   const seen = new Set(); return out.filter(g => { const k = g.q.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
 }
+/* review items: delete (x), resolve (check), resolved items collapse */
+function reviewList(d, key, arr, content, emptyMsg, cls) {
+  const open = arr.filter(x => !x.resolved), done = arr.filter(x => x.resolved);
+  const del = x => { arr.splice(arr.indexOf(x), 1); onEdit(); rerender(); };
+  const toggle = (x, v) => { x.resolved = v; onEdit(); rerender(); };
+  const item = (x, isDone) => h('div', { class: cls + ' d-split' + (isDone ? ' is-done' : '') }, h('div', { style: 'flex:1;min-width:0' }, ...content(x)),
+    h('div', { class: 'row', style: 'gap:2px;align-items:flex-start;flex:none' },
+      h('button', { class: 'x', title: isDone ? 'Reopen' : 'Mark resolved', 'aria-label': isDone ? 'Reopen' : 'Mark resolved', onclick: () => toggle(x, !isDone) }, isDone ? '↺' : '✓'),
+      h('button', { class: 'x', title: 'Delete', 'aria-label': 'Delete', onclick: () => del(x) }, '×')));
+  const o = S.resOpen || (S.resOpen = {});
+  return h('div', {}, open.length ? h('div', { class: 'grow' }, open.map(x => item(x, false))) : h('p', { class: 'muted' }, done.length ? 'Everything here is resolved.' : emptyMsg),
+    done.length ? h('details', { class: 'resolved-box', open: !!o[key], ontoggle: e => { o[key] = e.target.open; } }, h('summary', {}, 'Resolved (' + done.length + ')'), h('div', { class: 'grow', style: 'margin-top:8px' }, done.map(x => item(x, true)))) : null);
+}
 /* open gaps: answer (kept as a record) or delete */
 function gapRe(q) { return new RegExp('\\s*\\[GAP:\\s*' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + '\\s*\\]', 'gi'); }
 function walkStr(o, fn) {
@@ -1937,11 +1951,12 @@ function wrapup(d) {
   if ((d.resolved || []).length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Answered Questions (' + d.resolved.length + ')'), h('p', { class: 'small muted' }, 'Kept as a record because the answers can change level of effort. They are also given to Claude when you regenerate or revise.'),
     h('div', { class: 'grow' }, d.resolved.map((r, i) => h('div', { class: 'gi' }, h('div', { class: 'loc' }, r.loc), h('b', {}, r.q), h('div', { style: 'margin-top:4px' }, ed(r, 'a', { ph: 'Answer' })), delBtn(() => { d.resolved.splice(i, 1); onEdit(); rerender(); }, 'Remove answered question'))))));
   if (s4) {
-    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Identified Conflicts (' + s4.conflicts.length + ')'),
-      s4.conflicts.length ? h('div', { class: 'grow' }, s4.conflicts.map(c => h('div', { class: 'gi' }, h('b', {}, c.issue), h('div', {}, c.detail)))) : h('p', { class: 'muted' }, 'No conflicts found between your notes, the client documents and the draft.')));
-    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '3 · Assumptions with Delivery or Pricing Risk (' + s4.risks.length + ')'),
-      s4.risks.length ? h('div', { class: 'grow' }, s4.risks.map(r => h('div', { class: 'rk' }, h('div', { class: 'row' }, h('span', { class: 'badge' + (r.risk === 'pricing' || r.risk === 'both' ? '' : ' soft') }, (r.risk || 'risk').toUpperCase()), h('b', {}, r.assumption)), h('div', { style: 'margin-top:4px' }, r.why), r.action ? h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Confirm / price in: ' + r.action) : null))) : h('p', { class: 'muted' }, 'None flagged.')));
-    if (s4.consistency.length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Consistency Checks (' + s4.consistency.length + ')'), h('div', { class: 'grow' }, s4.consistency.map(c => h('div', { class: 'rk' }, c.issue, c.fix ? h('div', { class: 'small muted' }, 'Fix: ' + c.fix) : null)))));
+    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Identified Conflicts (' + s4.conflicts.filter(x => !x.resolved).length + ')'),
+      reviewList(d, 'conflicts', s4.conflicts, c => [h('b', {}, c.issue), h('div', {}, c.detail)], 'No conflicts found between your notes, the client documents and the draft.', 'gi')));
+    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '3 · Assumptions with Delivery or Pricing Risk (' + s4.risks.filter(x => !x.resolved).length + ')'),
+      reviewList(d, 'risks', s4.risks, r => [h('div', { class: 'row' }, h('span', { class: 'badge' + (r.risk === 'pricing' || r.risk === 'both' ? '' : ' soft') }, (r.risk || 'risk').toUpperCase()), h('b', {}, r.assumption)), h('div', { style: 'margin-top:4px' }, r.why), r.action ? h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Confirm / price in: ' + r.action) : null], 'None flagged.', 'rk')));
+    if (s4.consistency.length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Consistency Checks (' + s4.consistency.filter(x => !x.resolved).length + ')'),
+      reviewList(d, 'consistency', s4.consistency, c => [c.issue, c.fix ? h('div', { class: 'small muted' }, 'Fix: ' + c.fix) : null], 'None.', 'rk')));
   } else blocks.push(h('div', { class: 'banner' }, 'The review of conflicts and risks has not been run. Use Revise → Review.'));
   return h('div', {}, h('div', { class: 'small muted', style: 'margin:0 0 8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase' }, 'Before this goes out'), blocks);
 }
@@ -1970,9 +1985,9 @@ function reviewMd(d) {
   const L = ['## Internal review notes (remove before sending to the client)', '']; const gaps = collectGaps(d);
   L.push('### 1. Open gaps'); gaps.length ? gaps.forEach((g, i) => L.push(`${i + 1}. ${g.q}  _(${g.loc})_`)) : L.push('None.');
   if ((d.resolved || []).length) { L.push('', '### Answered questions (kept for level of effort)'); d.resolved.forEach(r => L.push(`- **${r.q}** — ${r.a}  _(${r.loc})_`)); }
-  if (d.s4) { L.push('', '### 2. Conflicts in the notes'); d.s4.conflicts.length ? d.s4.conflicts.forEach(c => L.push(`- **${c.issue}:** ${c.detail}`)) : L.push('None found.');
-    L.push('', '### 3. Assumptions with delivery or pricing risk'); d.s4.risks.length ? d.s4.risks.forEach(r => L.push(`- **[${(r.risk || '').toUpperCase()}] ${r.assumption}** — ${r.why}${r.action ? ' Confirm / price in: ' + r.action : ''}`)) : L.push('None flagged.');
-    if (d.s4.consistency.length) { L.push('', '### Consistency checks'); d.s4.consistency.forEach(c => L.push(`- ${c.issue}${c.fix ? ' — Fix: ' + c.fix : ''}`)); } }
+  if (d.s4) { L.push('', '### 2. Conflicts in the notes'); d.s4.conflicts.some(c => !c.resolved) ? d.s4.conflicts.filter(c => !c.resolved).forEach(c => L.push(`- **${c.issue}:** ${c.detail}`)) : L.push('None found.');
+    L.push('', '### 3. Assumptions with delivery or pricing risk'); d.s4.risks.some(r => !r.resolved) ? d.s4.risks.filter(r => !r.resolved).forEach(r => L.push(`- **[${(r.risk || '').toUpperCase()}] ${r.assumption}** — ${r.why}${r.action ? ' Confirm / price in: ' + r.action : ''}`)) : L.push('None flagged.');
+    if (d.s4.consistency.some(c => !c.resolved)) { L.push('', '### Consistency checks'); d.s4.consistency.filter(c => !c.resolved).forEach(c => L.push(`- ${c.issue}${c.fix ? ' — Fix: ' + c.fix : ''}`)); } }
   return L.join('\n');
 }
 function toMarkdown(d, review) {
