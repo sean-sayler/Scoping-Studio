@@ -316,6 +316,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .doc h2{font-size:clamp(22px,2.4vw,28px);font-weight:800;letter-spacing:-.01em;margin:0;line-height:1.15}
 .doc h3{font-size:17px;font-weight:600;margin:26px 0 8px}
 .d-clu{display:inline-flex;gap:4px;align-items:center}.d-clu .btn{padding:3px 9px;min-width:30px}.d-clu .btn.del{color:#9a3a14;border-color:#e3b9a5}.d-clu .btn:disabled{opacity:.35;cursor:default}
+.d-usub{margin-top:18px}.d-usub .d-h3row h3{margin:0}
 .d-h3row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.d-h3row h3{margin-right:auto}.d-addbar{padding-top:18px;padding-bottom:18px}.d-addbar .d-eyebrow{margin-bottom:8px}
 .d-h2row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .d-grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin-top:16px}
@@ -1110,7 +1111,28 @@ function genStrip() {
     g.running ? h('div', { class: 'row', style: 'margin-bottom:14px' }, h('button', { class: 'btn sm', onclick: () => g.abort.abort() }, 'Cancel'), h('span', { class: 'small muted' }, 'Each section is written with the previous one as context, so terminology stays consistent.')) : null,
     g.error ? h('div', { class: 'banner warn' }, g.error) : null);
 }
-function onEdit() { S.draft.qaDirty = true; queueDraft(); clearTimeout(onEdit.t); onEdit.t = setTimeout(wrapRefresh, 400); }
+/* undo / redo: snapshots of the draft */
+function histKey() { return (S.cur ? S.cur.id : '') + '|' + (S.draft ? S.draft.generatedAt : ''); }
+function histBtns() { const H = S.hist, u = $('#hist-undo'), r = $('#hist-redo'); if (u) u.disabled = !H || H.i <= 0 || !!(S.gen && S.gen.running); if (r) r.disabled = !H || H.i >= H.st.length - 1 || !!(S.gen && S.gen.running); }
+function histSync() {
+  const d = S.draft; if (!d) return; const j = JSON.stringify(d), k = histKey();
+  if (!S.hist || S.hist.k !== k) { S.hist = { k, st: [j], i: 0 }; return histBtns(); }
+  const H = S.hist; if (H.st[H.i] === j) return;
+  H.st.length = H.i + 1; H.st.push(j); H.i++;
+  let tot = H.st.reduce((a, x) => a + x.length, 0); while (H.st.length > 2 && (H.st.length > 80 || tot > 24e6)) { tot -= H.st.shift().length; H.i--; }
+  histBtns();
+}
+function histGo(dir) {
+  const H = S.hist; if (!H || !S.draft || (S.gen && S.gen.running)) return; histSync();
+  const n = H.i + dir; if (n < 0 || n >= H.st.length) return;
+  H.i = n; S.draft = JSON.parse(H.st[n]); queueDraft(); rerender(); toast(dir < 0 ? 'Undone' : 'Redone');
+}
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || S.tab !== 'draft' || !S.draft) return; const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
+  const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if ($('#modal-root') && $('#modal-root').children.length) return;
+  e.preventDefault(); histGo(k === 'y' || e.shiftKey ? 1 : -1);
+});
+function onEdit() { S.draft.qaDirty = true; histSync(); queueDraft(); clearTimeout(onEdit.t); onEdit.t = setTimeout(wrapRefresh, 400); }
 function ed(obj, key, o = {}) {
   if (S.static) { const v = S_(obj[key]); const el = h(o.single ? 'span' : 'div', { class: o.cls || '' }); if (v.trim()) el.append(o.single ? tokens(v) : rich(v)); return el; }
   const box = h('div', { class: 'ed ' + (o.cls || ''), tabindex: '0', role: 'textbox', 'aria-label': o.label || 'Editable text. Press Enter to edit.' });
@@ -1145,13 +1167,15 @@ function rerender() { renderPage(); }
 function draftView() {
   const d = S.draft; const g = S.gen;
   if (!d) return h('div', {}, h('div', { class: 'empty' }, h('h2', {}, 'No draft yet'), h('p', {}, 'Add notes and documents on the Inputs tab, then generate.'), h('button', { class: 'btn primary', onclick: startGenerate }, 'Generate Draft')));
-  const busy = g && g.running;
+  const busy = g && g.running; histSync(); setTimeout(histBtns, 0);
   const tb = h('div', { class: 'tbar' },
     h('button', { class: 'btn primary', onclick: startGenerate, disabled: busy }, 'Regenerate Draft'),
     h('button', { class: 'btn', onclick: () => copyFormatted(d) }, 'Copy formatted'),
     h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
     h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
     h('span', { class: 'spacer' }),
+    h('button', { class: 'btn sm', id: 'hist-undo', title: 'Undo the last change (Ctrl+Z)', onclick: () => histGo(-1) }, '↶ Undo'),
+    h('button', { class: 'btn sm', id: 'hist-redo', title: 'Redo (Ctrl+Shift+Z)', onclick: () => histGo(1) }, '↷ Redo'),
     h('button', { class: 'btn sm', onclick: versionsModal, disabled: busy }, 'Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : '')),
     h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
   const parts = [h('div', { class: 'small muted', style: 'margin-bottom:10px' }, (d.mode === 'outline' ? 'Outline' : 'Full draft') + ' · generated ' + ago(d.generatedAt) + ' · ' + d.customer + ' · click any text to edit' + (d.docs && d.docs.length ? ' · ' + d.docs.length + ' document(s) used' : '')), tb];
@@ -1159,7 +1183,7 @@ function draftView() {
   if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Some uploaded documents were shortened so everything fit in one pass, so details from them may be missing: ' + d.trimmed.join(', ') + '. To get fuller coverage of the important ones, remove the less relevant documents on the Inputs tab and regenerate.'));
   if (d.qaStale) parts.push(h('div', { class: 'banner warn' }, 'Sections changed since the review ran. Re-run the review (Revise → Review) so gaps, conflicts and risks are current. Pillars and Out of Scope should also be checked against any changed Solution Design.'));
   parts.push(genStrip());
-  if (d.s1 || d.s2 || d.s3) parts.push(buildDoc(d)); if (d.s4 || d.s3) parts.push(h('div', { id: 'wrapup' }, wrapup(d)));
+  if (d.s1 || d.s2 || d.s3) parts.push(buildDoc(d)); if (S.hist && S.hist.k === histKey()) S.hist.st[S.hist.i] = JSON.stringify(d); if (d.s4 || d.s3) parts.push(h('div', { id: 'wrapup' }, wrapup(d)));
   return h('div', {}, parts);
 }
 function reviseCard(busy) {
@@ -1191,7 +1215,7 @@ function topOrder(d) {
   [...TOPKEYS, ...ids].forEach(k => { if (!o.includes(k)) o.push(k); }); d.order = o; return o;
 }
 const visTop = d => topOrder(d).filter(k => k[0] === 'c' || (d[k] && !hid(d, k)));
-function subOrder(d) { const s1 = d.s1; const o = (Array.isArray(s1.order) ? s1.order : []).filter(k => SUBS.includes(k)); SUBS.forEach(k => { if (!o.includes(k)) o.push(k); }); s1.order = o; return o; }
+function subOrder(d) { const s1 = d.s1; const us = (d.subs || []).filter(u => u.parent === 's1').map(u => 'u' + u.id); const o = (Array.isArray(s1.order) ? s1.order : []).filter(k => SUBS.includes(k) || us.includes(k)); [...SUBS, ...us].forEach(k => { if (!o.includes(k)) o.push(k); }); s1.order = o; return o; }
 const visSub = d => subOrder(d).filter(k => !hid(d, k));
 function moveIn(order, vis, k, dir) { const j = vis.indexOf(k) + dir; if (j < 0 || j >= vis.length) return false; const a = order.indexOf(k), b = order.indexOf(vis[j]); [order[a], order[b]] = [order[b], order[a]]; return true; }
 function afterMove(id) { onEdit(); rerender(); setTimeout(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); }
@@ -1203,29 +1227,54 @@ function cluster(o) {
   const b = (t, label, fn, dis, cls) => h('button', { class: 'btn sm' + (cls ? ' ' + cls : ''), title: label, 'aria-label': label, disabled: !!dis, onclick: fn }, t);
   return ui(h('div', { class: 'd-clu', role: 'group', 'aria-label': 'Section controls' }, b('↑', 'Move up', o.onUp, !o.canUp), b('↓', 'Move down', o.onDown, !o.canDown), o.onAdd ? b('+ Add', 'Add a section', o.onAdd) : null, b('Delete', 'Delete this section', o.onDel, false, 'del')));
 }
-function addMenu(d, afterKey) {
-  const hiddenTop = TOPKEYS.filter(k => d[k] && hid(d, k)); const hiddenSub = d.s1 && !hid(d, 's1') ? SUBS.filter(k => hid(d, k)) : [];
+function insertSub(d, u, parent, afterSub) {
+  u.parent = parent; const arr = d.subs || (d.subs = []); arr.push(u);
+  if (parent === 's1') { const o = subOrder(d), k = 'u' + u.id; o.splice(o.indexOf(k), 1); const at = afterSub ? o.indexOf(afterSub) : -1; o.splice(at < 0 ? o.length : at + 1, 0, k); }
+  else if (afterSub) { arr.pop(); const at = arr.findIndex(x => 'u' + x.id === afterSub); arr.splice(at < 0 ? arr.length : at + 1, 0, u); }
+  return 'd-sub-u' + u.id;
+}
+function addMenu(d, afterKey, parent, afterSub) {
+  const hiddenTop = parent ? [] : TOPKEYS.filter(k => d[k] && hid(d, k)); const hiddenSub = d.s1 && !hid(d, 's1') && (!parent || parent === 's1') ? SUBS.filter(k => hid(d, k)) : [];
   let m; const go = fn => () => { m.close(); fn(); };
   const opt = (t, sub, fn) => h('button', { class: 'choice', onclick: go(fn) }, h('b', {}, t), sub ? h('span', { class: 'small muted' }, sub) : null);
-  m = modal({ title: 'Add A Section', body: h('div', { style: 'display:grid;gap:8px;margin-top:8px' },
-    opt('New section with Claude', 'Describe it in a chat and refine it until it reads the way you want', () => sectionChat(d, null, afterKey)),
-    opt('Blank section', 'Add an empty section and write it yourself', () => { const c = { id: uid(), title: 'New Section', body: '' }; insertCustom(d, c, afterKey); afterMove('d-c' + c.id); }),
+  const par = parent || afterKey; const after = parent ? afterSub : null; const items = [];
+  if (!parent) {
+    items.push(opt('New section with Claude', 'Describe it in a chat and refine it until it reads the way you want', () => sectionChat(d, null, afterKey)),
+      opt('Blank section', 'Add an empty section and write it yourself', () => { const c = { id: uid(), title: 'New Section', body: '' }; insertCustom(d, c, afterKey); afterMove('d-c' + c.id); }));
+  }
+  if (par && (TOPKEYS.includes(par) ? d[par] && !hid(d, par) : true)) items.push(
+    opt('New sub-section with Claude', parent ? 'Describe it in a chat; it is added inside this section' : 'Add a sub-section inside this section, written in a chat with Claude', () => sectionChat(d, null, afterKey, { parent: par, afterSub: after })),
+    opt('Blank sub-section', parent ? 'Add an empty sub-section inside this section' : 'Add an empty sub-section inside this section', () => { const u = { id: uid(), title: 'New Sub-section', body: '' }; afterMove(insertSub(d, u, par, after)); }));
+  m = modal({ title: parent ? 'Add A Sub-section' : 'Add A Section', body: h('div', { style: 'display:grid;gap:8px;margin-top:8px' }, ...items,
     ...hiddenTop.map(k => opt('Restore: ' + labTxt(d, 'h_' + k, TOPNAME[k]), 'Bring back the section you deleted', () => { setHide(d, k, false); })),
     ...hiddenSub.map(k => opt('Restore: ' + labTxt(d, 'h_' + k, HIDEABLE.find(x => x[0] === k)[1]), 'Bring back the part of Solution Design you deleted', () => setHide(d, k, false)))), actions: [{ label: 'Cancel' }] });
 }
+function subCluster(d, u) {
+  const key = 'u' + u.id, par = u.parent; const sib = (d.subs || []).filter(x => x.parent === par);
+  const vis = par === 's1' ? visSub(d) : sib.map(x => 'u' + x.id); const i = vis.indexOf(key);
+  const mv = dir => { if (par === 's1') { if (moveIn(subOrder(d), vis, key, dir)) afterMove('d-sub-' + key); } else { const o = sib[i + dir]; if (!o) return; const a = d.subs.indexOf(u), b = d.subs.indexOf(o); [d.subs[a], d.subs[b]] = [d.subs[b], d.subs[a]]; afterMove('d-sub-' + key); } };
+  return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => mv(-1), onDown: () => mv(1), onAdd: () => addMenu(d, null, par, key),
+    onDel: () => { if (S_(u.body).trim() && !confirm('Delete this sub-section and its text?')) return; d.subs = d.subs.filter(x => x !== u); if (d.s1 && d.s1.order) d.s1.order = d.s1.order.filter(k => k !== key); onEdit(); rerender(); } });
+}
+function subSec(d, u) {
+  return h('div', { id: 'd-sub-u' + u.id, class: 'd-usub' }, h('div', { class: 'd-h3row' }, h('h3', {}, ed(u, 'title', { single: true, ph: 'Sub-section title' })),
+    h('div', { class: 'row', style: 'gap:10px' }, ui(h('button', { class: 'btn sm', onclick: () => sectionChat(d, u) }, 'Design With Claude')), subCluster(d, u))),
+    ed(u, 'body', { ph: 'Click to add text. Use "- " at the start of a line for bullets.' }));
+}
+const subsFor = (d, p) => (d.subs || []).filter(u => u.parent === p && (!S.static || S_(u.title).trim() || S_(u.body).trim())).map(u => subSec(d, u));
 const HIDEABLE = [['s1', 'Solution Design'], ['s2', 'Engagement Pillars'], ['s3', 'Assumptions and Out of Scope'], ['cap', 'Capabilities in scope'], ['dm', 'Data model and dependencies'], ['int', 'Integration landscape'], ['flows', 'Data Flows'], ['flow', 'Process Flows'], ['dp', 'Key Design Points'], ['mock', 'Mock Ups']];
 function topCluster(d, k) {
   const vis = visTop(d), i = vis.indexOf(k);
   return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(topOrder(d), vis, k, -1)) afterMove('d-' + k); }, onDown: () => { if (moveIn(topOrder(d), vis, k, 1)) afterMove('d-' + k); },
     onAdd: () => addMenu(d, k), onDel: () => {
-      if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && S_(c.body).trim() && !confirm('Delete this section and its text?')) return; d.custom = d.custom.filter(x => x !== c); d.order = d.order.filter(x => x !== k); onEdit(); rerender(); }
+      if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && S_(c.body).trim() && !confirm('Delete this section and its text?')) return; d.custom = d.custom.filter(x => x !== c); d.order = d.order.filter(x => x !== k); d.subs = (d.subs || []).filter(x => x.parent !== k); onEdit(); rerender(); }
       else if (confirm('Delete this section? You can bring it back from any section\'s Add button.')) setHide(d, k, true); } });
 }
 function h2row(title, key, d, node, extra) { return h('div', { class: 'd-h2row' }, h('h2', {}, node || lab(d, 'h_' + key, title)), h('div', { class: 'row', style: 'gap:10px' }, extra || null, topCluster(d, key))); }
 function h3row(d, k, dflt, id) {
   const vis = visSub(d), i = vis.indexOf(k);
   return h('div', { class: 'd-h3row' + (id ? ' d-anchor' : ''), id: id || null }, h('h3', {}, lab(d, 'h_' + k, dflt)),
-    cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(subOrder(d), vis, k, -1)) afterMove('d-sub-' + k); }, onDown: () => { if (moveIn(subOrder(d), vis, k, 1)) afterMove('d-sub-' + k); }, onDel: () => setHide(d, k, true) }));
+    cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(subOrder(d), vis, k, -1)) afterMove('d-sub-' + k); }, onDown: () => { if (moveIn(subOrder(d), vis, k, 1)) afterMove('d-sub-' + k); }, onAdd: () => addMenu(d, null, 's1', k), onDel: () => setHide(d, k, true) }));
 }
 function scard(d, k, dflt, o, field) { return h('div', { class: 'd-card' }, h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, lab(d, 'h_' + k, dflt)), delBtn(() => setHide(d, k, true), 'Remove section')), ed(o, field)); }
 function emptyAdd(d) { return h('section', { class: 'd-band d-addbar' }, h('p', { class: 'small muted' }, 'Every section has been deleted.'), h('button', { class: 'btn sm dark', onclick: () => addMenu(d, null) }, '+ Add A Section')); }
@@ -1233,7 +1282,7 @@ function customSec(d, c, i) {
   return h('section', { class: 'd-band d-sec', id: 'd-c' + c.id },
     h('div', { class: 'd-h2row' }, h('h2', {}, ed(c, 'title', { single: true, ph: 'Section title' })),
       h('div', { class: 'row', style: 'gap:10px' }, ui(h('button', { class: 'btn sm', onclick: () => sectionChat(d, c) }, 'Design With Claude')), topCluster(d, 'c' + c.id))),
-    ed(c, 'body', { ph: 'Click to add text. Use "- " at the start of a line for bullets.' }));
+    ed(c, 'body', { ph: 'Click to add text. Use "- " at the start of a line for bullets.' }), ...subsFor(d, 'c' + c.id));
 }
 function scrollToId(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
@@ -1324,13 +1373,14 @@ function addMockModal(mocks) {
 }
 
 /* ============ design a section by chatting with Claude ============ */
-function sectionChat(d, c0, afterKey) {
+function sectionChat(d, c0, afterKey, opt) {
+  opt = opt || {}; const isSub = !!opt.parent || !!(c0 && c0.parent); let newId = null;
   const draft = { title: c0 ? S_(c0.title) : '', body: c0 ? S_(c0.body) : '' }; const msgs = []; let busy = false;
   const log = h('div', { class: 'sc-log', 'aria-live': 'polite' }); const prev = h('div', { class: 'sc-prev' });
   const inp = h('textarea', { rows: 2, placeholder: c0 ? 'What should change? e.g. "Make it a short bullet list", "Add the timeline risks"' : 'Describe the section you want. e.g. "A Training and Adoption section covering who is trained, when and how", "A short Risks and Dependencies section"' });
   const addBtn = h('button', { class: 'btn dark', onclick: () => { if (!draft.body.trim() && !draft.title.trim()) { toast('Nothing to add yet. Describe the section first.'); return; }
-    if (c0) { c0.title = draft.title; c0.body = draft.body; } else insertCustom(d, { id: uid(), title: draft.title || 'New Section', body: draft.body }, afterKey);
-    onEdit(); rerender(); m.close(); toast(c0 ? 'Section updated' : 'Section added'); setTimeout(() => { const last = c0 ? $('#d-c' + c0.id) : [...document.querySelectorAll('[id^=d-c]')].pop(); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); } }, c0 ? 'Apply To Section' : 'Add To Document');
+    if (c0) { c0.title = draft.title; c0.body = draft.body; } else if (opt.parent) newId = insertSub(d, { id: uid(), title: draft.title || 'New Sub-section', body: draft.body }, opt.parent, opt.afterSub); else { const nc = { id: uid(), title: draft.title || 'New Section', body: draft.body }; insertCustom(d, nc, afterKey); newId = 'd-c' + nc.id; }
+    onEdit(); rerender(); m.close(); toast(c0 ? 'Section updated' : 'Section added'); setTimeout(() => { const last = document.getElementById(c0 ? (c0.parent ? 'd-sub-u' + c0.id : 'd-c' + c0.id) : newId); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); } }, c0 ? 'Apply To Section' : 'Add To Document');
   const sendBtn = h('button', { class: 'btn primary', onclick: () => send() }, 'Send');
   const paint = () => {
     log.replaceChildren(...(msgs.length ? msgs.map(x => h('div', { class: 'sc-msg ' + x.role + (x.err ? ' err' : '') }, h('b', {}, x.role === 'you' ? 'You' : 'Claude'), h('div', {}, x.text))) : [h('p', { class: 'small muted' }, c0 ? 'Tell Claude how to change this section. It keeps your edits as the starting point.' : 'Tell Claude what the section should cover and how it should read. It uses your notes and documents, and you can keep refining it here before adding it.')]),
@@ -1345,7 +1395,7 @@ function sectionChat(d, c0, afterKey) {
       const bad = validate(); if (bad) throw new Error(bad);
       const src = buildSources(); const others = [d.s1 && !hid(d, 's1') ? labTxt(d, 'h_s1', 'Solution Design') : null, d.s2 && !hid(d, 's2') ? labTxt(d, 'h_s2', 'Engagement Pillars') : null, d.s3 && !hid(d, 's3') ? 'Assumptions and Out of Scope' : null, ...(d.custom || []).map(x => x.title)].filter(Boolean);
       const convo = msgs.slice(0, -1).map(x => (x.role === 'you' ? 'AUTHOR: ' : 'ASSISTANT: ') + x.text).join('\n');
-      const prompt = `You are a Salesforce solution architect helping an author design one extra section of a client-facing implementation proposal for Torrent Consulting. Work with the author like a collaborator: follow their instructions about structure, length and tone.\n${SRC_RULES}\nCustomer: ${d.customer}. Salesforce implementation: ${d.impl}\nSections already in the document: ${others.join('; ') || '(none)'}\n${d.s1 ? 'Solution summary: ' + S_(d.s1.summary) + '\n' : ''}\n${src.text}\n\nCURRENT SECTION DRAFT\nTitle: ${draft.title || '(none yet)'}\nBody:\n${draft.body || '(empty)'}\n\nCONVERSATION SO FAR\n${convo || '(this is the first message)'}\n\nAUTHOR'S NEW MESSAGE\n${text}\n\nReturn ONLY JSON: {"reply":"one to three plain sentences telling the author what you did or asking one short question","title":"section title, or null if unchanged","body":"full section body, or null if unchanged"}\nBody format: plain paragraphs separated by a blank line; bullet lists with lines starting "- "; **bold** for key terms; no headings, tables or code. Write client-ready prose in a crisp, confident tone with no filler. Where the sources do not supply a needed fact, write [GAP: the specific question] instead of guessing. If the author only asks a question or you need more detail before writing, answer in reply and return null for title and body. When changing an existing draft, keep everything the author did not ask to change. No em dashes.`;
+      const prompt = `You are a Salesforce solution architect helping an author design one extra section of a client-facing implementation proposal${isSub ? ' (a sub-section that sits inside a larger section, so keep it focused and use no heading of its own)' : ''} for Torrent Consulting. Work with the author like a collaborator: follow their instructions about structure, length and tone.\n${SRC_RULES}\nCustomer: ${d.customer}. Salesforce implementation: ${d.impl}\nSections already in the document: ${others.join('; ') || '(none)'}\n${d.s1 ? 'Solution summary: ' + S_(d.s1.summary) + '\n' : ''}\n${src.text}\n\nCURRENT SECTION DRAFT\nTitle: ${draft.title || '(none yet)'}\nBody:\n${draft.body || '(empty)'}\n\nCONVERSATION SO FAR\n${convo || '(this is the first message)'}\n\nAUTHOR'S NEW MESSAGE\n${text}\n\nReturn ONLY JSON: {"reply":"one to three plain sentences telling the author what you did or asking one short question","title":"section title, or null if unchanged","body":"full section body, or null if unchanged"}\nBody format: plain paragraphs separated by a blank line; bullet lists with lines starting "- "; **bold** for key terms; no headings, tables or code. Write client-ready prose in a crisp, confident tone with no filler. Where the sources do not supply a needed fact, write [GAP: the specific question] instead of guessing. If the author only asks a question or you need more detail before writing, answer in reply and return null for title and body. When changing an existing draft, keep everything the author did not ask to change. No em dashes.`;
       const o = await askJsonOnce(prompt);
       if (typeof o.title === 'string' && o.title.trim()) draft.title = o.title.trim();
       if (typeof o.body === 'string' && o.body.trim()) draft.body = o.body.trim();
@@ -1734,7 +1784,7 @@ function buildDoc(d) {
         ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { addMockModal(mocks); } }, '+ Add Mock Up')))) };
     secs.s1 = (h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Design', 's1', d),
       [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].some(x => !hid(d, x[0])) ? h('div', { class: 'd-grid3' }, [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].filter(x => !hid(d, x[0])).map(x => scard(d, x[0], x[1], s1, x[2]))) : null,
-      ...subOrder(d).map(k => SB[k])));
+      ...subOrder(d).map(k => k[0] === 'u' ? (u => u ? subSec(d, u) : null)((d.subs || []).find(x => 'u' + x.id === k)) : SB[k])));
   }
   if (s2) {
     const ps = s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
@@ -1751,7 +1801,7 @@ function buildDoc(d) {
           open ? h('div', { class: 'd-tiles' }, p.tiles.map((t, ti) => h('div', { class: 'd-tile' + (!S.static && (wc(t) < 2 || wc(t) > 6) ? ' bad' : '') }, ed(p.tiles, ti, { single: true, ph: 'Tile' }), delBtn(() => { p.tiles.splice(ti, 1); onEdit(); rerender(); }, 'Remove tile'))),
             ui(h('button', { class: 'btn sm', onclick: () => { p.tiles.push(''); onEdit(); rerender(); } }, '+ Add Tile'))) : null);
       })),
-      ui(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn sm', onclick: () => { ps.push({ n: ps.length + 1, title: '', description: '', traces_to: '', tiles: [], gaps: [] }); S.openP.add(ps.length - 1); onEdit(); rerender(); } }, '+ Add Pillar')))));
+      ui(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn sm', onclick: () => { ps.push({ n: ps.length + 1, title: '', description: '', traces_to: '', tiles: [], gaps: [] }); S.openP.add(ps.length - 1); onEdit(); rerender(); } }, '+ Add Pillar'))), ...subsFor(d, 's2')));
   }
   if (s3) {
     const L3 = s3.labels || (s3.labels = {}); const lb = (k, dflt) => { if (L3[k] == null) L3[k] = dflt; return ed(L3, k, { single: true, ph: dflt }); };
@@ -1762,7 +1812,7 @@ function buildDoc(d) {
       h('h3', { id: 'd-oos', class: 'd-anchor' }, lb('oos', 'Out of Scope')),
       h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, lb('col', 'Out of Scope')), S.static ? null : h('th', {}))),
         h('tbody', {}, s3.out_of_scope.map((it, i) => h('tr', {}, h('td', {}, h('div', { class: 'd-li' }, flagChip(it, 'confirm', 'CONFIRM'), ed(it, 'text'))), S.static ? null : h('td', {}, delBtn(() => { s3.out_of_scope.splice(i, 1); onEdit(); rerender(); }, 'Remove item'))))))),
-      ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s3.out_of_scope.push({ text: 'Not included: ', confirm: false }); onEdit(); rerender(); } }, '+ Add Item')))));
+      ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s3.out_of_scope.push({ text: 'Not included: ', confirm: false }); onEdit(); rerender(); } }, '+ Add Item'))), ...subsFor(d, 's3')));
   }
   visTop(d).forEach(k => { if (k[0] === 'c') { const i = d.custom.findIndex(x => 'c' + x.id === k), c = d.custom[i]; if (c && (!S.static || S_(c.title).trim() || S_(c.body).trim())) kids.push(customSec(d, c, i)); } else if (secs[k]) kids.push(secs[k]); });
   if (!S.static && !visTop(d).length) kids.push(emptyAdd(d));
@@ -1783,7 +1833,7 @@ function collectGaps(d) {
   const out = []; const add = (loc, t) => { const re = /\[GAP:\s*([^\]]*)\]/g; let m; while ((m = re.exec(S_(t)))) out.push({ loc, q: m[1].trim() }); };
   if (d.s1 && !hid(d, 's1')) { const s = d.s1; const V = k => !hid(d, k); add('Solution Design · Summary', s.summary); V('cap') && add('Solution Design · Capabilities', s.capabilities); V('dm') && add('Solution Design · Data model', s.data_model); V('int') && add('Solution Design · Integrations', s.integrations);
     V('flows') && s.data_flows.forEach(f => add('Solution Design · Data flows', f.mechanism + ' ' + f.data)); V('dp') && s.design_points.forEach(x => add('Solution Design · Design points', x.point + ' ' + x.rationale)); add('Solution Design · Architecture', s.architecture.description); V('flow') && (s.processes || []).forEach(p => add('Process · ' + p.title, p.description + ' ' + p.steps.map(stepTxt).join(' '))); }
-  (d.custom || []).forEach(c => add('Custom · ' + c.title, c.body));
+  (d.custom || []).forEach(c => add('Custom · ' + c.title, c.body)); (d.subs || []).forEach(u => { if (!(TOPKEYS.includes(u.parent) && hid(d, u.parent))) add('Sub-section · ' + u.title, u.body); });
   if (d.s2 && !hid(d, 's2')) d.s2.pillars.forEach(p => { add('Pillar ' + p.n + ' · ' + p.title, p.description); p.tiles.forEach(t => add('Pillar ' + p.n + ' · ' + p.title, t)); p.gaps.forEach(g => add('Pillar ' + p.n + ' · ' + p.title, g)); });
   if (d.s3 && !hid(d, 's3')) { d.s3.assumptions.forEach(c => c.items.forEach(i => add('Assumptions · ' + c.category, i.text))); d.s3.out_of_scope.forEach(i => add('Out of scope', i.text)); }
   if (d.s4) d.s4.extra_gaps.forEach(g => { if (g.question.trim()) out.push({ loc: (g.section || 'Review') + ' · not yet marked in text', q: g.question.replace(/^\[GAP:\s*|\]$/g, '').trim() }); });
@@ -1817,7 +1867,7 @@ function sectionMd(d, key) {
       dp: () => {if (V('dp')) { L.push('', '### ' + T('dp', 'Key Design Points')); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`)); }},
       flow: () => {(s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); ensureProc(p); p.steps.forEach((t, i) => L.push((i + 1) + '. **' + t.title + '**' + (t.description ? ': ' + t.description : ''))); });},
       mock: () => {if (V('mock')) { L.push('', '### ' + T('mock', 'Mock Ups')); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push(''); }} };
-    subOrder(d).forEach(k => { if (V(k)) MD[k](); }); }
+    subOrder(d).forEach(k => { if (k[0] === 'u') { const u = (d.subs || []).find(x => 'u' + x.id === k); if (u && (S_(u.title).trim() || S_(u.body).trim())) L.push('', '### ' + u.title, u.body); } else if (V(k)) MD[k](); }); }
   if (key === 's2' && d.s2) { L.push('## ' + labTxt(d, 'h_s2', 'Engagement Pillars'), ''); d.s2.pillars.forEach(p => { L.push(`### ${p.n}. ${p.title}`, p.description, ''); p.tiles.forEach(t => L.push('- ' + t)); p.gaps.forEach(g => L.push('- ' + g)); L.push(''); }); }
   if (key === 's3' && d.s3) { L.push('## ' + labTxt({ labels: { x: d.s3.labels && d.s3.labels.h2 } }, 'x', 'Assumptions and Out of Scope'), '', '### ' + ((d.s3.labels && d.s3.labels.ass) || 'Assumptions')); d.s3.assumptions.forEach(c => { L.push('', '#### ' + c.category); c.items.forEach(i => L.push('- ' + (i.proposed ? '[PROPOSED] ' : '') + i.text)); });
     L.push('', '### Out of scope'); d.s3.out_of_scope.forEach(i => L.push('- ' + (i.confirm ? '[CONFIRM] ' : '') + i.text)); L.push(''); }
@@ -1833,7 +1883,7 @@ function reviewMd(d) {
 }
 function toMarkdown(d, review) {
   const L = [`# ${d.customer}: Scoping Sections`, '', `**Salesforce implementation:** ${d.impl}`, ''];
-  visTop(d).forEach(k => { if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && (S_(c.title).trim() || S_(c.body).trim())) L.push('## ' + c.title, '', c.body, ''); } else L.push(sectionMd(d, k)); }); if (review) L.push(reviewMd(d)); return L.join('\n');
+  visTop(d).forEach(k => { if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && (S_(c.title).trim() || S_(c.body).trim())) L.push('## ' + c.title, '', c.body, ''); } else L.push(sectionMd(d, k)); if (k !== 's1') (d.subs || []).filter(u => u.parent === k && (S_(u.title).trim() || S_(u.body).trim())).forEach(u => L.push('### ' + u.title, '', u.body, '')); }); if (review) L.push(reviewMd(d)); return L.join('\n');
 }
 function mdToHtml(md) {
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const inl = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/_\(([^)]*)\)_/g, '<i>($1)</i>');
