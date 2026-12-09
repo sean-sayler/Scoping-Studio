@@ -534,7 +534,8 @@ async function openProject(id) {
     try { (await S.store.listMocks(id)).forEach(m => { S.mocks[m.id] = m.img; }); } catch (e) {}
     try { S.versions = (await S.store.listVersions(id)).sort((a, b) => b.created - a.created); } catch (e) {}
     const dd = await S.store.getDraft(id);
-    if (dd && dd.json) { S.draft = JSON.parse(dd.json); S.prevJson = dd.prev || ''; }
+    if (dd && dd.json) { S.draft = JSON.parse(dd.json); S.prevJson = dd.prev || '';
+      if (dd.prev && !S.versions.length) { try { const pd = JSON.parse(dd.prev); const v = { id: uid(), pid: id, json: dd.prev, label: 'Previous version (before your last regeneration or revision)', created: (pd && pd.generatedAt) || dd.updated || Date.now(), customer: pd.customer, mode: pd.mode }; S.versions.unshift(v); S.store.saveVersion(v).catch(() => {}); } catch (e) {} } }
   } catch (e) { toast('Could not load project data: ' + e.message, 6000); }
   S.loading = false; S.tab = S.draft ? 'draft' : 'inputs'; render();
 }
@@ -1137,7 +1138,7 @@ function draftView() {
     h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
     h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
     h('span', { class: 'spacer' }),
-    S.versions.length ? h('button', { class: 'btn sm', onclick: versionsModal, disabled: busy }, 'Version History (' + S.versions.length + ')') : null,
+    h('button', { class: 'btn sm', onclick: versionsModal, disabled: busy }, 'Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : '')),
     h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
   const parts = [h('div', { class: 'small muted', style: 'margin-bottom:10px' }, (d.mode === 'outline' ? 'Outline' : 'Full draft') + ' · generated ' + ago(d.generatedAt) + ' · ' + d.customer + ' · click any text to edit' + (d.docs && d.docs.length ? ' · ' + d.docs.length + ' document(s) used' : '')), tb];
   if (S.reviseOpen) parts.push(reviseCard(busy));
