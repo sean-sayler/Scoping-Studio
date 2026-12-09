@@ -488,7 +488,7 @@ class LocalStore {
 }
 
 /* ============ state ============ */
-const S = { procBusy: new Set(), lucidBusy: new Set(), lucidImg: {}, lucidErr: {}, selStep: {}, store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
+const S = { procBusy: new Set(), lucidBusy: new Set(), lucidSynced: new Set(), lucidImg: {}, lucidErr: {}, selStep: {}, store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
   gen: null, queue: new Map(), flushing: false, saveState: 'idle', saveErr: '', openP: new Set([0]), mid: 0, errs: {}, reviseOpen: false, includeReview: true };
 const MAX_DOC_CHARS = 180000, CTX_BUDGET = 120000;
 const CATS = ['Client responsibilities and resourcing', 'Data and migration', 'Environments and licensing', 'Integrations and third-party systems', 'Timeline and governance', 'Testing and UAT'];
@@ -543,7 +543,7 @@ async function init() {
 async function openProject(id) {
   if (S.cur) await flush();
   const p = S.projects.find(x => x.id === id); if (!p) return;
-  S.cur = p; S.files = []; S.mocks = {}; S.versions = []; S.selStep = {}; S.mockBusy = new Set(); S.procBusy = new Set(); S.lucidBusy = new Set(); S.lucidImg = {}; S.lucidErr = {}; S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
+  S.cur = p; S.files = []; S.mocks = {}; S.versions = []; S.selStep = {}; S.mockBusy = new Set(); S.procBusy = new Set(); S.lucidBusy = new Set(); S.lucidImg = {}; S.lucidErr = {}; S.lucidSynced = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
   try { localStorage.setItem('ss:last', id); } catch (e) {}
   S.loading = true; render();
   try {
@@ -1388,12 +1388,12 @@ function lucidSpec(p) {
   const shapes = [{ id: 'pool', type: 'swimLanes', boundingBox: { x: 0, y: 0, w: W, h: H }, vertical: false, titleBar: { height: TB, verticalText: true }, assistedLayout: false,
     lanes: p.lanes.map((l, i) => ({ title: S_(l.name) || 'Lane', width: laneH[i], headerFill: LANE_COL[i % LANE_COL.length], laneFill: '#F0F3F6' })) }];
   p.steps.forEach((s, i) => { const P = pos[i];
-    shapes.push({ id: 's' + i, type: P.dec ? 'decision' : P.dark ? 'terminator' : 'process', boundingBox: { x: P.x - NW / 2, y: P.y - P.h / 2, w: NW, h: P.h }, text: '<p style="font-size:18px;text-align:center">' + xh((i + 1) + '. ' + (s.title || 'Untitled step')) + '</p>',
+    shapes.push({ id: 's_' + p.steps[i].id, type: P.dec ? 'decision' : P.dark ? 'terminator' : 'process', boundingBox: { x: P.x - NW / 2, y: P.y - P.h / 2, w: NW, h: P.h }, text: '<p style="font-size:18px;text-align:center">' + xh((i + 1) + '. ' + (s.title || 'Untitled step')) + '</p>',
       style: { fill: { type: 'color', color: P.dark ? '#13294B' : P.dec ? '#EAF2F7' : '#FFFFFF' }, stroke: { color: P.dark ? '#13294B' : '#32556C', width: 2, style: 'solid' }, textColor: P.dark ? '#FFFFFF' : '#13294B' }, ...(S_(s.description).trim() ? { note: S_(s.description) } : {}) }); });
   const rel = (P, pt) => ({ x: Math.max(0, Math.min(1, (pt[0] - (P.x - NW / 2)) / NW)), y: Math.max(0, Math.min(1, (pt[1] - (P.y - P.h / 2)) / P.h)) });
   const lines = E.map((e, k) => { const r = routes[k], pinned = r && r.sp && r.tp; const l = { id: 'l' + k, lineType: 'elbow',
-    endpoint1: { type: 'shapeEndpoint', style: 'none', shapeId: 's' + e.from, ...(pinned ? { position: rel(pos[e.from], r.sp) } : {}) },
-    endpoint2: { type: 'shapeEndpoint', style: 'arrow', shapeId: 's' + e.to, ...(pinned ? { position: rel(pos[e.to], r.tp) } : {}) },
+    endpoint1: { type: 'shapeEndpoint', style: 'none', shapeId: 's_' + p.steps[e.from].id, ...(pinned ? { position: rel(pos[e.from], r.sp) } : {}) },
+    endpoint2: { type: 'shapeEndpoint', style: 'arrow', shapeId: 's_' + p.steps[e.to].id, ...(pinned ? { position: rel(pos[e.to], r.tp) } : {}) },
     stroke: { color: '#32556C', width: 2, style: e.from > e.to ? 'dashed' : 'solid' } };
     if (e.label) l.text = [{ text: xh(e.label), position: 0.5, side: 'top' }]; return l; });
   return { version: 1, pages: [{ id: 'p1', title: S_(p.title) || 'Process', shapes, lines }] };
@@ -1413,18 +1413,44 @@ async function lucidCreate(d, p) {
     const res = await mcp.callTool('Lucid', 'lucid_create_diagram_from_specification', { title: ((d.customer ? d.customer + ' - ' : '') + (p.title || 'Process')).slice(0, 120), standard_import_json: JSON.stringify(lucidSpec(p)), product: 'lucidchart', use_assisted_layout: false });
     const o = res.payload && typeof res.payload === 'object' ? res.payload : {}; const id = o.documentId || o.document_id; const url = S_(o.editUrl || o.edit_url);
     if (!id) throw { message: 'Lucid did not return a document id.' };
-    p.lucid = { id, url: url.startsWith('https://lucid.app/') ? url : '', createdAt: Date.now() }; delete S.lucidImg[p.id]; delete S.lucidErr[p.id]; onEdit(); toast('Created in Lucidchart');
+    p.lucid = { id, url: url.startsWith('https://lucid.app/') ? url : '', createdAt: Date.now() }; S.lucidSynced.delete(p.id); delete S.lucidImg[p.id]; delete S.lucidErr[p.id]; onEdit(); toast('Created in Lucidchart');
   } catch (e) { toast(lucidErr(e), 8000); }
   finally { S.lucidBusy.delete(p.id); rerender(); }
 }
-async function lucidFetch(p, refresh) {
-  if (!p.lucid || S.lucidBusy.has('f' + p.id)) return; S.lucidBusy.add('f' + p.id); if (refresh) rerender();
+function parseLucid(doc, p) {
+  const nodes = [], edges = [];
+  A_(doc && doc.pages).forEach((pg, pi) => { if (pi) return; A_(pg.requestedChunks).forEach(ch => A_(ch.data && ch.data.flowcharts).forEach(fc => { A_(fc.nodes).forEach(n => nodes.push(n)); A_(fc.edges).forEach(e => edges.push(e)); })); });
+  const pr = n => n.properties || {}, bb = n => { const m = /x:\s*(-?[\d.]+),\s*y:\s*(-?[\d.]+),\s*w:\s*([\d.]+),\s*h:\s*([\d.]+)/.exec(S_(pr(n).BoundingBox)); return m ? { x: +m[1], y: +m[2], w: +m[3], h: +m[4] } : { x: 0, y: 0, w: 0, h: 0 }; };
+  const pools = nodes.filter(n => pr(n).BlockClass === 'AdvancedSwimLaneBlock'); const laneNames = [];
+  if (pools[0]) A_(pr(pools[0]).TextAreas).slice().sort((a, b) => S_(a.key).localeCompare(S_(b.key), undefined, { numeric: true })).forEach(t => { if (S_(t.text).trim()) laneNames.push(S_(t.text).trim()); });
+  pools.forEach(pl => { if (S_(pl.label).trim() && !laneNames.includes(S_(pl.label).trim())) laneNames.push(S_(pl.label).trim()); });
+  const laneOf = new Map(); pools.forEach(pl => A_(pl.childrenIds).forEach(c => laneOf.set(c, S_(pl.label).trim())));
+  const stepNodes = nodes.filter(n => pr(n).BlockClass !== 'AdvancedSwimLaneBlock' && S_(n.label).trim());
+  const ids = new Set(stepNodes.map(n => n.id)), out = new Map(), inc = new Set();
+  edges.forEach(e => { if (ids.has(e.sourceId) && ids.has(e.targetId) && e.sourceId !== e.targetId) { (out.get(e.sourceId) || out.set(e.sourceId, []).get(e.sourceId)).push({ to: e.targetId, label: S_(e.label).trim() }); inc.add(e.targetId); } });
+  if (!stepNodes.length) throw { message: 'The Lucidchart document has no steps.' };
+  const li = n => { const k = laneNames.indexOf(laneOf.get(n.id)); return k < 0 ? 0 : k; };
+  const sorted = stepNodes.slice().sort((a, b) => { const A = bb(a), B = bb(b); const ca = Math.round((A.x + A.w / 2) / 120), cb = Math.round((B.x + B.w / 2) / 120); return ca - cb || li(a) - li(b) || A.y - B.y; });
+  const old = new Map(p.steps.map(x => [x.id, x])); const idOf = n => S_(n.id).startsWith('s_') ? S_(n.id).slice(2) : 'n' + S_(n.id).replace(/[^A-Za-z0-9]/g, '');
+  const lanes = (laneNames.length ? laneNames : [p.lanes[0].name]).map(nm => p.lanes.find(l => l.name.toLowerCase() === nm.toLowerCase()) || { id: uid(), name: nm });
+  const steps = sorted.map(n => { const o = old.get(idOf(n)) || {}, st = S_(pr(n).shapeType || n.shapeType); const bc = S_(pr(n).BlockClass);
+    let type = /decision/i.test(st + bc) ? 'decision' : /terminator/i.test(st + bc) ? (!inc.has(n.id) ? 'start' : !(out.get(n.id) || []).length ? 'end' : 'step') : 'step';
+    const note = S_(pr(n).Note).trim(); return { id: idOf(n), title: S_(n.label).replace(/^\s*\d+\s*[.)]\s*/, '').trim(), description: note || S_(o.description), lane: lanes[li(n)].id, type, next: (out.get(n.id) || []).map(z => ({ to: idOf(stepNodes.find(m => m.id === z.to)), label: z.label })) }; });
+  return { lanes, steps };
+}
+async function lucidSync(p, manual) {
+  if (!p.lucid || S.lucidBusy.has('f' + p.id)) return; S.lucidBusy.add('f' + p.id); if (manual) rerender();
   try {
     const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
-    const res = await mcp.callTool('Lucid', 'lucid_export_document_as_PNG', { document_id: p.lucid.id }, { cache: refresh ? { staleTime: 0, gcTime: 300000, refresh: true } : { staleTime: 300000, gcTime: 300000 } });
-    const im = (res.content || []).find(c => c.type === 'image'); if (!im) throw { message: 'Lucid returned no picture for this document.' };
-    S.lucidImg[p.id] = { src: 'data:' + (im.mimeType || 'image/png') + ';base64,' + im.data, at: Date.now() }; delete S.lucidErr[p.id]; if (refresh) toast('Updated from Lucidchart');
-  } catch (e) { S.lucidErr[p.id] = lucidErr(e); if (refresh) toast(S.lucidErr[p.id], 8000); }
+    const fresh = { cache: { staleTime: 0, gcTime: 60000, refresh: true } };
+    const [img, doc] = await Promise.all([mcp.callTool('Lucid', 'lucid_export_document_as_PNG', { document_id: p.lucid.id }, fresh), mcp.callTool('Lucid', 'fetch', { id: p.lucid.id }, fresh).catch(e => { if (manual) throw e; return null; })]);
+    const im = A_(img.content).find(c => c.type === 'image'); if (!im) throw { message: 'Lucid returned no picture for this document.' };
+    S.lucidImg[p.id] = { src: 'data:' + (im.mimeType || 'image/png') + ';base64,' + im.data, at: Date.now() };
+    let changed = false;
+    if (doc) { const pl = doc.payload || {}; let data = pl.text; if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } } else data = pl.pages ? pl : null;
+      if (data) { const r = parseLucid(data, p), before = JSON.stringify([p.lanes, p.steps]); p.lanes = r.lanes; p.steps = r.steps; ensureProc(p); changed = before !== JSON.stringify([p.lanes, p.steps]); if (changed) { if (!p.steps.some(x => x.id === S.selStep[p.id])) S.selStep[p.id] = null; onEdit(); } } }
+    delete S.lucidErr[p.id]; if (manual) toast(changed ? 'Steps and picture updated from Lucidchart' : 'Already up to date with Lucidchart');
+  } catch (e) { S.lucidErr[p.id] = lucidErr(e); if (manual) toast(S.lucidErr[p.id], 8000); }
   finally { S.lucidBusy.delete('f' + p.id); rerender(); }
 }
 async function askJsonOnce(prompt) {
@@ -1495,7 +1521,7 @@ function addProcessModal(d) {
         if (ti.value.trim()) add.push(ensureProc({ id: uid(), title: ti.value.trim(), description: de.value.trim(), steps: [], direction: '' }));
         if (!add.length) { toast('Pick a suggestion or describe a process first'); return false; }
         add.forEach(p => list.push(p)); onEdit(); rerender();
-        (async () => { for (const p of add) await genProcess(d, p, p.steps.length ? 'steps' : 'description'); })();
+        (async () => { for (const p of add) { await genProcess(d, p, p.steps.length ? 'steps' : 'description'); if (p.steps.length && !p.lucid) await lucidCreate(d, p); } })();
       } }] });
   load(false);
 }
@@ -1509,16 +1535,20 @@ function processCard(d, p, i, list) {
   ensureProc(p); const busy = S.procBusy.has(p.id), lbusy = S.lucidBusy.has(p.id) || S.lucidBusy.has('f' + p.id); const sel = () => p.steps.find(x => x.id === S.selStep[p.id]);
   const dg = h('div', { class: 'd-pdiag' }); const detail = h('div', { class: 'd-pdetail' }); const tiles = h('div', {});
   const drawDiagram = () => {
-    if (p.lucid) { const im = S.lucidImg[p.id], er = S.lucidErr[p.id];
-      if (im) dg.replaceChildren(h('img', { src: im.src, alt: (p.title || 'Process') + ' diagram', style: 'display:block;width:100%;height:auto' }));
-      else { dg.replaceChildren(h('div', { class: 'd-mockempty' }, er || 'Loading the diagram from Lucidchart…')); if (!er && !S.static) setTimeout(() => lucidFetch(p, false), 0); }
-      return; }
-    dg.innerHTML = procSvg(p, S.selStep[p.id]); if (!p.steps.length) dg.replaceChildren(h('div', { class: 'd-mockempty' }, busy ? 'Claude is drawing this process…' : 'No steps yet. Add steps below, then choose Create In Lucidchart.'));
-    dg.querySelectorAll('.pstep').forEach(g => { const pick = () => { const id = p.steps[+g.getAttribute('data-i')].id; S.selStep[p.id] = S.selStep[p.id] === id ? null : id; drawAll(); }; g.addEventListener('click', pick); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }); }); };
+    const im = S.lucidImg[p.id], er = S.lucidErr[p.id];
+    if (p.lucid && im) dg.replaceChildren(h('img', { src: im.src, alt: (p.title || 'Process') + ' diagram', style: 'display:block;width:100%;height:auto' }));
+    else dg.replaceChildren(h('div', { class: 'd-mockempty' }, p.lucid ? (er || 'Loading the diagram from Lucidchart…') : (busy || lbusy) ? 'Claude is creating this diagram in Lucidchart…' : p.steps.length ? 'Not in Lucidchart yet. Choose Create In Lucidchart.' : 'No steps yet.'));
+    if (p.lucid && !S.static && !S.lucidSynced.has(p.id)) { S.lucidSynced.add(p.id); setTimeout(() => lucidSync(p, false), 0); }
+  };
   const stepIdx = s => p.steps.indexOf(s) + 1;
   const drawDetail = () => {
     if (S.static) { detail.textContent = 'Click a step in the diagram to see its description.'; return; }
-    const s = sel(); detail.className = s || S.static ? 'd-pdetail' : 'd-phint'; if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step in the diagram or in the list above to view and edit its title and description.')); return; }
+    const s = sel(); detail.className = s || S.static ? 'd-pdetail' : 'd-phint';
+    if (p.lucid) { if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step above to read its description. To change steps, edit the diagram in Lucidchart and choose Sync From Lucidchart.')); return; }
+      const ln = (p.lanes.find(l => l.id === s.lane) || {}).name || '', nx = procEdges(p).filter(e => e.from === p.steps.indexOf(s)).map(e => stepIdx(p.steps[e.to]) + '. ' + p.steps[e.to].title + (e.label ? ' (' + e.label + ')' : ''));
+      detail.replaceChildren(h('div', { class: 'd-split' }, h('div', { class: 'd-stephd', style: 'flex:1;margin:0' }, 'Step ' + stepIdx(s)), h('button', { class: 'btn sm', onclick: () => { S.selStep[p.id] = null; drawAll(); } }, 'Close')),
+        h('p', { style: 'margin:6px 0 2px;font-weight:700' }, s.title), h('p', { class: 'd-why', style: 'margin:0 0 6px' }, s.description || 'No description yet. Add a note to this shape in Lucidchart, then sync.'),
+        h('p', { class: 'small muted', style: 'margin:0' }, [ln && 'Lane: ' + ln, 'Type: ' + s.type, nx.length ? 'Goes to: ' + nx.join('; ') : 'End of flow'].filter(Boolean).join(' · '))); return; } if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step in the diagram or in the list above to view and edit its title and description.')); return; }
     const ti = h('input', { type: 'text', value: s.title, 'aria-label': 'Step title', oninput: e => { s.title = e.target.value; onEdit(); drawDiagram(); drawTiles(); } });
     const de = h('textarea', { rows: 3, 'aria-label': 'Step description', placeholder: 'What happens in this step and who does it', oninput: e => { s.description = e.target.value; onEdit(); } }); de.value = s.description;
     const lane = h('select', { 'aria-label': 'Lane', onchange: e => { s.lane = e.target.value; onEdit(); drawDiagram(); } }, p.lanes.map(l => h('option', { value: l.id, selected: l.id === s.lane }, l.name)));
@@ -1541,25 +1571,27 @@ function processCard(d, p, i, list) {
     if (S.static) { tiles.replaceChildren(); return; }
     tiles.replaceChildren(h('div', { class: 'd-stephd' }, 'Process Steps'),
       h('div', { class: 'd-steps' }, p.steps.map((s, j) => h('div', { class: 'd-step' + (S.selStep[p.id] === s.id ? ' on' : ''), onclick: () => { S.selStep[p.id] = S.selStep[p.id] === s.id ? null : s.id; drawAll(); } }, h('span', { class: 'n' }, j + 1), h('div', { class: 'tx' }, s.title || 'Untitled step'),
-        h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: e => { e.stopPropagation(); move(j, -1); } }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: e => { e.stopPropagation(); move(j, 1); } }, '›'),
+        p.lucid ? null : h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: e => { e.stopPropagation(); move(j, -1); } }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: e => { e.stopPropagation(); move(j, 1); } }, '›'),
           h('button', { class: 'x', 'aria-label': 'Remove step', onclick: e => { e.stopPropagation(); p.steps.forEach(x => { if (x.next) x.next = x.next.filter(n => n.to !== s.id); }); p.steps.splice(j, 1); if (S.selStep[p.id] === s.id) S.selStep[p.id] = null; onEdit(); drawAll(); } }, '×'))))));
   };
   const drawAll = () => { drawTiles(); drawDiagram(); drawDetail(); };
   drawAll();
-  const laneBar = S.static ? null : h('div', { class: 'd-lanes' }, h('span', { class: 'd-stephd', style: 'margin:0' }, 'Lanes'), ...p.lanes.map((l, k) => h('span', { class: 'd-lane' }, ed(l, 'name', { single: true, ph: 'Lane' }), p.lanes.length > 1 ? h('button', { class: 'x', 'aria-label': 'Remove lane', onclick: () => { p.lanes.splice(k, 1); ensureProc(p); onEdit(); rerender(); } }, '×') : null)),
+  const laneBar = S.static || p.lucid ? null : h('div', { class: 'd-lanes' }, h('span', { class: 'd-stephd', style: 'margin:0' }, 'Lanes'), ...p.lanes.map((l, k) => h('span', { class: 'd-lane' }, ed(l, 'name', { single: true, ph: 'Lane' }), p.lanes.length > 1 ? h('button', { class: 'x', 'aria-label': 'Remove lane', onclick: () => { p.lanes.splice(k, 1); ensureProc(p); onEdit(); rerender(); } }, '×') : null)),
     h('button', { class: 'btn sm', onclick: () => { p.lanes.push({ id: uid(), name: 'New lane' }); onEdit(); rerender(); } }, '+ Add Lane'));
   return h('div', { class: 'd-card d-proc' },
     h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(p, 'title', { single: true, ph: 'Process name' })), delBtn(() => { list.splice(i, 1); onEdit(); rerender(); }, 'Remove process')),
     h('div', { class: 'd-why' }, ed(p, 'description', { ph: 'Describe the process in your own words' })),
     laneBar, tiles,
     ui(h('div', { class: 'd-mockctl' },
-      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { const s = { id: uid(), title: 'New step', description: '', lane: p.lanes[0].id, type: 'step', next: null }; p.steps.push(s); S.selStep[p.id] = s.id; onEdit(); drawAll(); } }, '+ Add Step'),
-        h('button', { class: 'btn sm', disabled: busy || !p.steps.length, title: 'Claude keeps your step titles and fills in lanes, flow and any missing descriptions', onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Complete Steps With Claude'),
-        h('button', { class: 'btn sm dark', disabled: lbusy || !p.steps.length, onclick: () => { if (p.lucid && !confirm('This makes a new Lucidchart diagram from the steps above. Changes you made in the current Lucidchart diagram are not copied over, and the old one stays in your Lucid account. Continue?')) return; lucidCreate(d, p); } }, lbusy ? 'Working' : p.lucid ? 'Re-create In Lucidchart' : 'Create In Lucidchart'),
-        p.lucid ? h('button', { class: 'btn sm', disabled: lbusy, onclick: () => lucidFetch(p, true) }, 'Refresh From Lucidchart') : null,
-        p.lucid && p.lucid.url ? h('a', { class: 'btn sm', href: p.lucid.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open In Lucidchart') : null),
-      h('p', { class: 'small muted', style: 'margin:6px 0 0' }, p.lucid ? 'Edit the diagram in Lucidchart, then choose Refresh From Lucidchart to bring the updated picture here. Edits to the step tiles do not change an existing Lucidchart diagram: use Re-create.' : 'Create In Lucidchart builds an editable swimlane diagram in your Lucid account using the Torrent colors, from the steps above.'))),
-    h('div', { class: 'd-pwrap' }, S.static || !p.steps.length || p.lucid ? null : h('button', { class: 'btn sm d-expand', onclick: () => expandProc(p) }, 'Expand'), dg), detail);
+      h('div', { class: 'row' },
+        p.lucid ? null : h('button', { class: 'btn sm', onclick: () => { const s = { id: uid(), title: 'New step', description: '', lane: p.lanes[0].id, type: 'step', next: null }; p.steps.push(s); S.selStep[p.id] = s.id; onEdit(); drawAll(); } }, '+ Add Step'),
+        p.lucid ? null : h('button', { class: 'btn sm', disabled: busy || lbusy || !p.steps.length, title: 'Claude keeps your step titles and fills in lanes, flow and any missing descriptions', onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Complete Steps With Claude'),
+        p.lucid ? null : h('button', { class: 'btn sm dark', disabled: busy || lbusy || !p.steps.length, onclick: () => lucidCreate(d, p) }, lbusy ? 'Working' : 'Create In Lucidchart'),
+        p.lucid && p.lucid.url ? h('a', { class: 'btn sm dark', href: p.lucid.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open In Lucidchart') : null,
+        p.lucid ? h('button', { class: 'btn sm', disabled: lbusy, onclick: () => lucidSync(p, true) }, lbusy ? 'Working' : 'Sync From Lucidchart') : null,
+        p.lucid ? h('button', { class: 'btn sm', disabled: busy || lbusy, title: 'Claude rewrites the steps from the process description and builds a new Lucidchart diagram', onclick: () => { if (confirm('Claude will rewrite the steps from the process description and build a new Lucidchart diagram. Changes you made in the current diagram are not copied over, and the old one stays in your Lucid account. Continue?')) genProcess(d, p, 'description').then(() => { if (p.steps.length) lucidCreate(d, p); }); } }, busy ? 'Working' : 'Regenerate With Claude') : null),
+      h('p', { class: 'small muted', style: 'margin:6px 0 0' }, p.lucid ? 'Claude created this diagram in Lucidchart. Edit it there (move, add or remove shapes, change labels or connectors, or add a note to a shape for its description), then choose Sync From Lucidchart. The steps and picture here update to match. Steps also sync when you open the project.' : 'Create In Lucidchart builds an editable swimlane diagram in your Lucid account in the Torrent colors, from the steps above.'))),
+    h('div', { class: 'd-pwrap' }, dg), detail);
 }
 function buildDoc(d) {
   const s1 = d.s1, s2 = d.s2, s3 = d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
