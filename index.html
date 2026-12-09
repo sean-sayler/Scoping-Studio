@@ -1303,8 +1303,8 @@ function routeProc(E, pos, NW, W, H, HD, GAP) {
   const R = pos.map(P => ({ l: P.x - NW / 2, r: P.x + NW / 2, t: P.y - P.h / 2, b: P.y + P.h / 2, cx: P.x, cy: P.y }));
   const rd = v => Math.round(v * 2) / 2, xs = new Set([rd(HD + 8), rd(W - 8)]), ys = new Set([6, rd(H - 6)]);
   R.forEach(q => { [q.l, q.r, q.cx].forEach(v => xs.add(rd(v))); [q.t, q.b, q.cy].forEach(v => ys.add(rd(v)));
-    for (let k = 1; k <= 5; k++) { const a = q.r + GAP * k / 6, b = q.l - GAP * k / 6; if (a <= W - 8) xs.add(rd(a)); if (b >= HD + 8) xs.add(rd(b)); }
-    [q.t - 8, q.t - 16, q.b + 8, q.b + 16].forEach(v => { if (v >= 6 && v <= H - 6) ys.add(rd(v)); }); });
+    for (let k = 1; k <= Math.max(2, Math.floor(GAP / 11)); k++) { const st = GAP / (Math.max(2, Math.floor(GAP / 11)) + 1), a = q.r + st * k, b = q.l - st * k; if (a <= W - 8) xs.add(rd(a)); if (b >= HD + 8) xs.add(rd(b)); }
+    [q.t - 8, q.t - 18, q.b + 8, q.b + 18].forEach(v => { if (v >= 6 && v <= H - 6) ys.add(rd(v)); }); });
   const X = [...xs].sort((a, b) => a - b), Y = [...ys].sort((a, b) => a - b), nx = X.length, ny = Y.length, ixOf = new Map(X.map((v, i) => [v, i])), iyOf = new Map(Y.map((v, i) => [v, i]));
   const vert = (ix, iy) => iy * nx + ix, blocked = new Uint8Array(nx * ny);
   for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) if (R.some(q => X[ix] >= q.l - .01 && X[ix] <= q.r + .01 && Y[iy] >= q.t - .01 && Y[iy] <= q.b + .01)) blocked[vert(ix, iy)] = 1;
@@ -1313,12 +1313,12 @@ function routeProc(E, pos, NW, W, H, HD, GAP) {
   const pv = (q, p) => { const d = pd(q, p); return vert(ixOf.get(rd(d.x)), iyOf.get(rd(d.y))); };
   function heap() { const a = []; return { get size() { return a.length; }, push(c, s) { a.push([c, s]); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } },
     pop() { const top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; } }; }
-  function find(e) {
+  function find(e, strict) {
     const A = R[e.from], B = R[e.to], fwd = B.cx > A.cx + 1;
     const sp = fwd ? [['R', 0], ['B', 10], ['T', 10]] : [['B', 0], ['T', 6], ['R', 14]], tp = fwd ? [['L', 0], ['T', 10], ['B', 10]] : [['B', 0], ['T', 6], ['L', 14]];
     const dist = new Float64Array(NS).fill(Infinity), par = new Int32Array(NS).fill(-1), hp = heap(), exempt = new Set(), tg = new Map();
-    sp.forEach(([p, pen]) => { const v = pv(A, p), s = v * 4 + pd(A, p).out, c = pen + (portUse.get(e.from + 'p' + p) || 0) * 160; exempt.add(v); if (c < dist[s]) { dist[s] = c; hp.push(c, s); } });
-    tp.forEach(([p, pen]) => { const v = pv(B, p); exempt.add(v); tg.set(v, { p, pen: pen + (portUse.get(e.to + 'p' + p) || 0) * 160, dir: pd(B, p).out ^ 1 }); });
+    sp.forEach(([p, pen]) => { const v = pv(A, p), s = v * 4 + pd(A, p).out, pu = portUse.get(e.from + 'p' + p) || 0; if (strict && pu) return; const c = pen + pu * 160; exempt.add(v); if (c < dist[s]) { dist[s] = c; hp.push(c, s); } });
+    tp.forEach(([p, pen]) => { const v = pv(B, p), pu = portUse.get(e.to + 'p' + p) || 0; if (strict && pu) return; exempt.add(v); tg.set(v, { p, pen: pen + pu * 160, dir: pd(B, p).out ^ 1 }); });
     let best = Infinity, bs = -1;
     while (hp.size) {
       const [c, s] = hp.pop(); if (c > dist[s]) continue; if (c >= best) break;
@@ -1327,26 +1327,26 @@ function routeProc(E, pos, NW, W, H, HD, GAP) {
       for (let nd = 0; nd < 4; nd++) {
         if ((nd ^ 1) === d) continue; const jx = ix + DIRS[nd][0], jy = iy + DIRS[nd][1]; if (jx < 0 || jy < 0 || jx >= nx || jy >= ny) continue;
         const w = vert(jx, jy); if (blocked[w] && !exempt.has(w)) continue;
-        const len = Math.abs(X[jx] - X[ix]) + Math.abs(Y[jy] - Y[iy]); let cost = c + len + (nd !== d ? 26 : 0);
-        if (nd < 2) { if (usedH.has(iy + ':' + Math.min(ix, jx))) cost += 20 + len * 3; if (flV[w] && !flH[w]) cost += 14; } else { if (usedV.has(ix + ':' + Math.min(iy, jy))) cost += 20 + len * 3; if (flH[w] && !flV[w]) cost += 14; }
+        const len = Math.abs(X[jx] - X[ix]) + Math.abs(Y[jy] - Y[iy]); let cost = c + len + (nd !== d ? 34 : 0);
+        if (nd < 2) { if (usedH.has(iy + ':' + Math.min(ix, jx))) { if (strict) continue; cost += 20 + len * 3; } if (flV[w] && !flH[w]) cost += 14; } else { if (usedV.has(ix + ':' + Math.min(iy, jy))) { if (strict) continue; cost += 20 + len * 3; } if (flH[w] && !flV[w]) cost += 14; }
         const s2 = w * 4 + nd; if (cost < dist[s2]) { dist[s2] = cost; par[s2] = s; hp.push(cost, s2); }
       }
     }
-    if (bs < 0) return [[A.cx, A.cy], [B.cx, B.cy]];
+    if (bs < 0) return null;
     const vs = []; for (let s = bs; s >= 0; s = par[s]) vs.push((s / 4) | 0); vs.reverse();
-    vs.forEach((v, k) => { const ix = v % nx, iy = (v / nx) | 0; if (k) { const u = vs[k - 1], ux = u % nx, uy = (u / nx) | 0; if (k > 1 && k < vs.length - 1 || vs.length === 2 && false) { if (uy === iy) usedH.add(iy + ':' + Math.min(ix, ux)); else usedV.add(ix + ':' + Math.min(iy, uy)); } if (uy === iy) { flH[v] = 1; flH[u] = 1; } else { flV[v] = 1; flV[u] = 1; } } });
+    vs.forEach((v, k) => { const ix = v % nx, iy = (v / nx) | 0; if (k) { const u = vs[k - 1], ux = u % nx, uy = (u / nx) | 0; { if (uy === iy) usedH.add(iy + ':' + Math.min(ix, ux)); else usedV.add(ix + ':' + Math.min(iy, uy)); } if (uy === iy) { flH[v] = 1; flH[u] = 1; } else { flV[v] = 1; flV[u] = 1; } } });
     sp.forEach(([p]) => { if (pv(A, p) === vs[0]) portUse.set(e.from + 'p' + p, (portUse.get(e.from + 'p' + p) || 0) + 1); }); const tt = tg.get(vs[vs.length - 1]); if (tt) portUse.set(e.to + 'p' + tt.p, (portUse.get(e.to + 'p' + tt.p) || 0) + 1);
     const pts = vs.map(v => [X[v % nx], Y[(v / nx) | 0]]); return pts.filter((p, k) => !k || k === pts.length - 1 || !((pts[k - 1][0] === p[0] && p[0] === pts[k + 1][0]) || (pts[k - 1][1] === p[1] && p[1] === pts[k + 1][1])));
   }
   const order = E.map((e, i) => i).sort((a, b) => { const f = i => Math.abs(R[E[i].from].cx - R[E[i].to].cx) + Math.abs(R[E[i].from].cy - R[E[i].to].cy); return f(a) - f(b); }); const out = [];
-  order.forEach(i => { out[i] = find(E[i]); }); return out;
+  order.forEach(i => { out[i] = find(E[i], true) || find(E[i], false) || [[R[E[i].from].cx, R[E[i].from].cy], [R[E[i].to].cx, R[E[i].to].cy]]; }); return out;
 }
 function procSvg(p, sel) {
   const n = p.steps.length; if (!n) return '';
   const E = procEdges(p); const col = Array(n).fill(0);
   for (let i = 0; i < n; i++) E.forEach(e => { if (e.to === i && e.from < i) col[i] = Math.max(col[i], col[e.from] + 1); });
   const cols = Math.max(...col) + 1, HD = 40, per = (1060 - HD - 40) / cols;
-  const NW = Math.round(Math.max(110, Math.min(176, per * 0.7))), GAP = Math.round(Math.max(36, per - NW)), fs = NW < 135 ? 10.5 : 11.5, cpl = Math.floor(NW / (fs * 0.62));
+  const NW = Math.round(Math.max(104, Math.min(168, per * 0.6))), GAP = Math.round(Math.max(48, per - NW)), fs = NW < 135 ? 10.5 : 11.5, cpl = Math.floor(NW / (fs * 0.62));
   const laneIdx = new Map(p.lanes.map((l, i) => [l.id, i])); const slot = Array(n).fill(0); const used = new Map(); const laneSlots = p.lanes.map(() => 1);
   p.steps.forEach((s, i) => { const li = laneIdx.get(s.lane) || 0; const k = li + ':' + col[i]; const c = used.get(k) || 0; used.set(k, c + 1); slot[i] = c; laneSlots[li] = Math.max(laneSlots[li], c + 1); });
   const laneH = laneSlots.map(c => Math.max(PLH, c * (PDH + 14) + PLPAD * 2)); const laneTop = []; let y = 0; laneH.forEach(h_ => { laneTop.push(y); y += h_; });
