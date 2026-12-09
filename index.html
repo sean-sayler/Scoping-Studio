@@ -170,6 +170,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .wrap h3{margin:0 0 8px;font-size:15px;font-weight:800}
 .grow{display:grid;gap:8px}
 .gi{border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:0 8px 8px 0;padding:8px 12px;background:#fff}
+.gp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}.gp-box{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;background:#F0F3F6;max-height:220px;overflow:auto}.gp-box.new{background:#EAF2F7;border-color:#77B0CC}.gp-box p{margin:4px 0}.gp-box ul{margin:4px 0;padding-left:18px}@media(max-width:700px){.gp{grid-template-columns:1fr}}
 .gi .loc{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);font-weight:700}
 .rk{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
 /* modal / toast */
@@ -658,7 +659,7 @@ function renderTop() {
     h('div', { class: 'toprow' }, h('div', {}, h('h1', { id: 'ptitle' }, p.customer || 'New project')),
       h('div', { class: 'row' }, h('span', { id: 'savest', class: 'savest' }), h('button', { class: 'btn sm', onclick: () => deleteProjectModal() }, 'Delete'))),
     h('div', { class: 'tabs', role: 'tablist' },
-      ['inputs', 'draft'].map(k => h('button', { class: 'tab' + (S.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': String(S.tab === k), onclick: () => { S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : '2 · Draft'))));
+      ['inputs', 'draft'].map(k => h('button', { class: 'tab' + (S.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': String(S.tab === k), onclick: () => { S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : '2 · Solution Design'))));
   renderSaveStatus();
 }
 function renderPage() {
@@ -1844,23 +1845,52 @@ function walkStr(o, fn) {
   if (Array.isArray(o)) o.forEach((v, i) => { if (typeof v === 'string') o[i] = fn(v); else walkStr(v, fn); });
   else if (o && typeof o === 'object') Object.keys(o).forEach(k => { const v = o[k]; if (typeof v === 'string') o[k] = fn(v); else walkStr(v, fn); });
 }
-function resolveGap(d, g, answer) {
+function resolveGap(d, g, answer, fitted) {
+  (fitted || []).forEach(f => { f.o[f.k] = f.text; });
   const re = gapRe(g.q); const fn = v => v.replace(re, (m, off) => answer ? (off === 0 ? answer : ' ' + answer) : '');
   [d.s1, d.s2, d.s3, d.custom, d.subs].forEach(x => { if (x) walkStr(x, fn); });
   if (d.s4) d.s4.extra_gaps = d.s4.extra_gaps.filter(x => x.question.replace(/^\s*\[GAP:\s*|\]\s*$/g, '').trim().toLowerCase() !== g.q.toLowerCase());
   if (answer) (d.resolved || (d.resolved = [])).push({ q: g.q, a: answer, loc: g.loc, at: Date.now() });
   onEdit(); rerender();
 }
+function gapRefs(d, g) {
+  const out = []; const visit = o => { Object.keys(o).forEach(k => { const v = o[k]; if (typeof v === 'string') { if (gapRe(g.q).test(v)) out.push({ o, k, v }); } else if (v && typeof v === 'object') visit(v); }); };
+  [d.s1, d.s2, d.s3, d.custom, d.subs].forEach(x => x && visit(x)); return out;
+}
+async function fitAnswer(d, g, answer, refs) {
+  const items = refs.map((r, i) => ({ id: String(i), text: r.v }));
+  const prompt = `You are editing a client-facing Salesforce implementation proposal for ${d.customer}. A [GAP: ...] marker flags information the sources lacked. The author has now answered it. Weave the author's answer into each TEXT below, in the place of the marker, so it reads as polished, natural prose.\n\nOPEN QUESTION: ${g.q}\nAUTHOR'S ANSWER: ${answer}\n\nRules: replace the marker and fix grammar, tense, articles and tone so the sentence or bullet reads naturally around the answer. State only what the answer says; add no new facts, numbers or commitments. Keep all other wording, line breaks, bullets, **bold** and any other [GAP], [PROPOSED] or [CONFIRM] markers exactly as they are. Do not use em dashes. If a text is only the marker, return the answer as a clean phrase or sentence in the same style as nearby text.\n\nReturn ONLY JSON: {"items":[{"id":"0","text":"full revised text"}]} with one entry per input id.\n\nTEXTS (JSON):\n${JSON.stringify(items)}\n`;
+  const o = await askJsonOnce(prompt); const by = new Map(A_(o.items).map(x => [S_(x.id), S_(x.text)]));
+  return refs.map((r, i) => { const t = by.get(String(i)); const bad = !t || !t.trim() || gapRe(g.q).test(t); return { o: r.o, k: r.k, before: r.v, text: bad ? r.v.replace(gapRe(g.q), (m, off) => off === 0 ? answer : ' ' + answer) : t.trim(), fell: bad }; });
+}
 function gapRow(d, g) {
   const row = h('div', { class: 'gi' }); const show = () => {
     row.replaceChildren(h('div', { class: 'd-split' }, h('div', { style: 'flex:1' }, h('div', { class: 'loc' }, g.loc), g.q), h('button', { class: 'x', title: 'Delete this question and its [GAP] marker from the document', 'aria-label': 'Delete question', onclick: () => resolveGap(d, g, '') }, '×')),
       h('div', { class: 'row', style: 'margin-top:6px;gap:6px' }, h('button', { class: 'btn sm', onclick: form }, 'Answer')));
   };
+  const head = () => [h('div', { class: 'loc' }, g.loc), g.q];
   const form = () => {
-    const ta = h('textarea', { rows: 2, placeholder: 'Your answer. It replaces the [GAP] marker in the document and is kept under Answered Questions.' });
-    row.replaceChildren(h('div', { class: 'loc' }, g.loc), g.q, ta, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
-      h('button', { class: 'btn sm dark', onclick: () => { const a = ta.value.trim(); if (!a) { toast('Type an answer first'); return; } resolveGap(d, g, a); } }, 'Save Answer'), h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
+    const ta = h('textarea', { rows: 2, placeholder: 'Your answer. Claude fits it into the surrounding text so it reads naturally, and you review the result before it is applied.' });
+    const go = async () => {
+      const a = ta.value.trim(); if (!a) { toast('Type an answer first'); return; }
+      const refs = gapRefs(d, g).filter(r => r.v.replace(gapRe(g.q), '').trim());
+      if (!refs.length) return resolveGap(d, g, a);
+      row.replaceChildren(...head(), h('p', { class: 'small muted' }, 'Claude is fitting your answer into the text…'));
+      let fit; try { fit = await fitAnswer(d, g, a, refs); } catch (e) { toast('Could not fit it automatically: ' + (e.message || 'try again') + '. Using your words as written.', 4500); return resolveGap(d, g, a); }
+      preview(a, fit);
+    };
+    row.replaceChildren(...head(), ta, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
+      h('button', { class: 'btn sm dark', onclick: go }, 'Save Answer'), h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
     ta.focus();
+  };
+  const preview = (a, fit) => {
+    const bx = (lab, node, cls) => h('div', { class: 'gp-box ' + (cls || '') }, h('div', { class: 'loc' }, lab), node);
+    row.replaceChildren(...head(), h('p', { class: 'small', style: 'margin:6px 0' }, 'Review how your answer reads in the document:'),
+      ...fit.map(f => h('div', { class: 'gp' }, bx('Before', rich(f.before)), bx('After' + (f.fell ? ' (used your words as written)' : ''), rich(f.text), 'new'))),
+      h('div', { class: 'row', style: 'margin-top:6px;gap:6px;flex-wrap:wrap' },
+        h('button', { class: 'btn sm dark', onclick: () => resolveGap(d, g, a, fit) }, 'Apply'),
+        h('button', { class: 'btn sm', title: 'Skip the rewrite and paste your answer exactly as typed', onclick: () => resolveGap(d, g, a) }, 'Use My Words As Written'),
+        h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
   };
   show(); return row;
 }
@@ -1879,7 +1909,7 @@ function wrapup(d) {
   } else blocks.push(h('div', { class: 'banner' }, 'The review of conflicts and risks has not been run. Use Revise → Review.'));
   return h('div', {}, h('div', { class: 'small muted', style: 'margin:0 0 8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase' }, 'Before this goes out'), blocks);
 }
-function wrapRefresh() { const w = $('#wrapup'); if (w && S.draft) w.replaceChildren(wrapup(S.draft)); }
+function wrapRefresh() { const w = $('#wrapup'); if (w && w.querySelector('.gi textarea, .gp, .gi p.muted')) return; if (w && S.draft) w.replaceChildren(wrapup(S.draft)); }
 
 /* ============ export ============ */
 function sectionMd(d, key) {
