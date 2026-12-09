@@ -500,7 +500,7 @@ class LocalStore {
 
 /* ============ state ============ */
 const S = { procBusy: new Set(), lucidBusy: new Set(), lucidSynced: new Set(), lucidImg: {}, lucidErr: {}, selStep: {}, store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
-  gen: null, queue: new Map(), flushing: false, saveState: 'idle', saveErr: '', openP: new Set([0]), mid: 0, errs: {}, reviseOpen: false, includeReview: true };
+  gen: null, queue: new Map(), flushing: false, saveState: 'idle', saveErr: '', openP: new Set([0]), mid: 0, errs: {}, reviseOpen: false };
 const MAX_DOC_CHARS = 180000, CTX_BUDGET = 120000;
 const CATS = ['Client responsibilities and resourcing', 'Data and migration', 'Environments and licensing', 'Integrations and third-party systems', 'Timeline and governance', 'Testing and UAT'];
 
@@ -1174,7 +1174,6 @@ function draftView() {
     h('button', { class: 'btn primary', onclick: startGenerate, disabled: busy }, 'Regenerate Draft'),
     h('button', { class: 'btn', onclick: () => copyFormatted(d) }, 'Copy formatted'),
     h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
-    h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
     h('span', { class: 'spacer' }),
     h('button', { class: 'btn sm', onclick: versionsModal, disabled: busy }, 'Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : '')),
     h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
@@ -1981,18 +1980,9 @@ function sectionMd(d, key) {
   if (key === 'so' && d.s3) { L.push('## ' + topLabel(d, 'so'), ''); d.s3.out_of_scope.forEach(i => L.push('- ' + (i.confirm ? '[CONFIRM] ' : '') + i.text)); L.push(''); }
   return L.join('\n');
 }
-function reviewMd(d) {
-  const L = ['## Internal review notes (remove before sending to the client)', '']; const gaps = collectGaps(d);
-  L.push('### 1. Open gaps'); gaps.length ? gaps.forEach((g, i) => L.push(`${i + 1}. ${g.q}  _(${g.loc})_`)) : L.push('None.');
-  if ((d.resolved || []).length) { L.push('', '### Answered questions (kept for level of effort)'); d.resolved.forEach(r => L.push(`- **${r.q}** — ${r.a}  _(${r.loc})_`)); }
-  if (d.s4) { L.push('', '### 2. Conflicts in the notes'); d.s4.conflicts.some(c => !c.resolved) ? d.s4.conflicts.filter(c => !c.resolved).forEach(c => L.push(`- **${c.issue}:** ${c.detail}`)) : L.push('None found.');
-    L.push('', '### 3. Assumptions with delivery or pricing risk'); d.s4.risks.some(r => !r.resolved) ? d.s4.risks.filter(r => !r.resolved).forEach(r => L.push(`- **[${(r.risk || '').toUpperCase()}] ${r.assumption}** — ${r.why}${r.action ? ' Confirm / price in: ' + r.action : ''}`)) : L.push('None flagged.');
-    if (d.s4.consistency.some(c => !c.resolved)) { L.push('', '### Consistency checks'); d.s4.consistency.filter(c => !c.resolved).forEach(c => L.push(`- ${c.issue}${c.fix ? ' — Fix: ' + c.fix : ''}`)); } }
-  return L.join('\n');
-}
-function toMarkdown(d, review) {
+function toMarkdown(d) {
   const L = [`# ${d.customer}: Scoping Sections`, '', ''];
-  visTop(d).forEach(k => { if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && (S_(c.title).trim() || S_(c.body).trim())) L.push('## ' + c.title, '', c.body, ''); } else L.push(sectionMd(d, k)); if (k !== 's1') (d.subs || []).filter(u => u.parent === k && (S_(u.title).trim() || S_(u.body).trim())).forEach(u => L.push('### ' + u.title, '', u.body, '')); }); if (review) L.push(reviewMd(d)); return L.join('\n');
+  visTop(d).forEach(k => { if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && (S_(c.title).trim() || S_(c.body).trim())) L.push('## ' + c.title, '', c.body, ''); } else L.push(sectionMd(d, k)); if (k !== 's1') (d.subs || []).filter(u => u.parent === k && (S_(u.title).trim() || S_(u.body).trim())).forEach(u => L.push('### ' + u.title, '', u.body, '')); }); return L.join('\n');
 }
 function mdToHtml(md) {
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const inl = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/_\(([^)]*)\)_/g, '<i>($1)</i>');
@@ -2008,7 +1998,7 @@ function mdToHtml(md) {
   return out + (ul ? '</ul>' : '');
 }
 async function copyFormatted(d) {
-  const md = toMarkdown(d, S.includeReview); const html = '<div style="font-family:Montserrat,Arial,sans-serif">' + mdToHtml(md) + '</div>';
+  const md = toMarkdown(d); const html = '<div style="font-family:Montserrat,Arial,sans-serif">' + mdToHtml(md) + '</div>';
   try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([md], { type: 'text/plain' }) })]); toast('Copied. Paste into Word or Docs; the diagram pastes as Mermaid code.', 4500); }
   catch (e) { copyText(md, 'Formatted copy unavailable; Markdown copied instead'); }
 }
