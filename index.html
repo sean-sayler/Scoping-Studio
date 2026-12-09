@@ -1789,7 +1789,6 @@ function buildDoc(d) {
   if (s2) {
     const ps = s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
     secs.s2 = (h('section', { class: 'd-band d-sec', id: 'd-s2' }, h2row('Engagement Pillars', 's2', d),
-      ui(h('div', { style: 'margin:6px 0 0' }, h('button', { class: 'btn sm', onclick: () => { const all = ps.every((_, i) => S.openP.has(i)); S.openP = all ? new Set() : new Set(ps.map((_, i) => i)); rerender(); } }, 'Expand / Collapse All Capabilities'))),
       h('div', { class: 'd-pillars' }, ps.map((p, i) => {
         const dw = wc(p.description); const ok = d.mode === 'outline' || (dw >= 30 && dw <= 50); const open = S.static || S.openP.has(i);
         return h('div', { class: 'd-pc' },
