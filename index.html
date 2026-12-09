@@ -1102,7 +1102,6 @@ function draftView() {
     h('button', { class: 'btn dark', onclick: () => copyText(toMarkdown(d, S.includeReview), 'Markdown copied') }, 'Copy all'),
     h('button', { class: 'btn', onclick: () => copyFormatted(d) }, 'Copy formatted'),
     h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
-    h('button', { class: 'btn', onclick: () => saveDownload((d.customer || 'proposal').replace(/[^\w-]+/g, '_') + '-scoping-sections.md', toMarkdown(d, S.includeReview), 'text/markdown') }, 'Download .md'),
     h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
     h('span', { class: 'spacer' }),
     S.prevJson ? h('button', { class: 'btn sm', onclick: restorePrev, disabled: busy }, 'Restore previous') : null,
