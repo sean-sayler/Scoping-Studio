@@ -859,7 +859,7 @@ function buildSources() {
   [...inc].sort((a, b) => a.text.length - b.text.length).forEach((f, i, arr) => { const share = Math.floor(remaining / (arr.length - i)); const take = Math.min(f.text.length, share); alloc[f.id] = take; remaining -= take; if (take < f.text.length) trimmed.push(f.name); });
   const q = s => s.replace(/"/g, "'");
   const docs = inc.map(f => '<document name="' + q(f.name) + '" type="' + f.ext + '"' + (f.note ? ' description="' + q(f.note) + '"' : '') + '>\n' + f.text.slice(0, alloc[f.id]) + (alloc[f.id] < f.text.length ? '\n[…trimmed for length…]' : '') + '\n</document>').join('\n');
-  return { text: '<scoping_notes>\n' + p.notes + '\n</scoping_notes>\n\n<client_documents>\n' + (docs || '(none provided)') + '\n</client_documents>', trimmed, names: inc.map(f => f.name) };
+  return { text: '<scoping_notes>\n' + p.notes + '\n</scoping_notes>\n\n<client_documents>\n' + (docs || '(none provided)') + '\n</client_documents>' + ((S.draft && S.draft.resolved && S.draft.resolved.length) ? '\n\n<answered_questions>\nThe author answered these open questions. Treat the answers as authoritative.\n' + S.draft.resolved.map(r => '- Q: ' + r.q + '\n  A: ' + r.a).join('\n') + '\n</answered_questions>' : ''), trimmed, names: inc.map(f => f.name) };
 }
 function common(mode) {
   const p = S.cur;
@@ -1835,13 +1835,41 @@ function collectGaps(d) {
   (d.custom || []).forEach(c => add('Custom · ' + c.title, c.body)); (d.subs || []).forEach(u => { if (!(TOPKEYS.includes(u.parent) && hid(d, u.parent))) add('Sub-section · ' + u.title, u.body); });
   if (d.s2 && !hid(d, 's2')) d.s2.pillars.forEach(p => { add('Pillar ' + p.n + ' · ' + p.title, p.description); p.tiles.forEach(t => add('Pillar ' + p.n + ' · ' + p.title, t)); p.gaps.forEach(g => add('Pillar ' + p.n + ' · ' + p.title, g)); });
   if (d.s3 && !hid(d, 's3')) { d.s3.assumptions.forEach(c => c.items.forEach(i => add('Assumptions · ' + c.category, i.text))); d.s3.out_of_scope.forEach(i => add('Out of scope', i.text)); }
-  if (d.s4) d.s4.extra_gaps.forEach(g => { if (g.question.trim()) out.push({ loc: (g.section || 'Review') + ' · not yet marked in text', q: g.question.replace(/^\[GAP:\s*|\]$/g, '').trim() }); });
+  if (d.s4) d.s4.extra_gaps.forEach(g => { if (g.question.trim()) out.push({ extra: true, loc: (g.section || 'Review') + ' · not yet marked in text', q: g.question.replace(/^\[GAP:\s*|\]$/g, '').trim() }); });
   const seen = new Set(); return out.filter(g => { const k = g.q.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+/* open gaps: answer (kept as a record) or delete */
+function gapRe(q) { return new RegExp('\\s*\\[GAP:\\s*' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + '\\s*\\]', 'gi'); }
+function walkStr(o, fn) {
+  if (Array.isArray(o)) o.forEach((v, i) => { if (typeof v === 'string') o[i] = fn(v); else walkStr(v, fn); });
+  else if (o && typeof o === 'object') Object.keys(o).forEach(k => { const v = o[k]; if (typeof v === 'string') o[k] = fn(v); else walkStr(v, fn); });
+}
+function resolveGap(d, g, answer) {
+  const re = gapRe(g.q); const fn = v => v.replace(re, (m, off) => answer ? (off === 0 ? answer : ' ' + answer) : '');
+  [d.s1, d.s2, d.s3, d.custom, d.subs].forEach(x => { if (x) walkStr(x, fn); });
+  if (d.s4) d.s4.extra_gaps = d.s4.extra_gaps.filter(x => x.question.replace(/^\s*\[GAP:\s*|\]\s*$/g, '').trim().toLowerCase() !== g.q.toLowerCase());
+  if (answer) (d.resolved || (d.resolved = [])).push({ q: g.q, a: answer, loc: g.loc, at: Date.now() });
+  onEdit(); rerender();
+}
+function gapRow(d, g) {
+  const row = h('div', { class: 'gi' }); const show = () => {
+    row.replaceChildren(h('div', { class: 'loc' }, g.loc), g.q, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
+      h('button', { class: 'btn sm', onclick: form }, 'Answer'), h('button', { class: 'btn sm', title: 'Remove this question and its [GAP] marker from the document', onclick: () => resolveGap(d, g, '') }, 'Delete')));
+  };
+  const form = () => {
+    const ta = h('textarea', { rows: 2, placeholder: 'Your answer. It replaces the [GAP] marker in the document and is kept under Answered Questions.' });
+    row.replaceChildren(h('div', { class: 'loc' }, g.loc), g.q, ta, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
+      h('button', { class: 'btn sm dark', onclick: () => { const a = ta.value.trim(); if (!a) { toast('Type an answer first'); return; } resolveGap(d, g, a); } }, 'Save Answer'), h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
+    ta.focus();
+  };
+  show(); return row;
 }
 function wrapup(d) {
   const gaps = collectGaps(d); const s4 = d.s4;
   const blocks = [h('div', { class: 'card wrap' }, h('div', { class: 'row' }, h('h3', {}, '1 · Open Gaps (' + gaps.length + ')'), h('span', { class: 'spacer' }), gaps.length ? h('button', { class: 'btn sm', onclick: () => copyText(gaps.map((g, i) => (i + 1) + '. ' + g.q).join('\n'), 'Questions copied') }, 'Copy as questions') : null),
-    gaps.length ? h('div', { class: 'grow' }, gaps.map(g => h('div', { class: 'gi' }, h('div', { class: 'loc' }, g.loc), g.q))) : h('p', { class: 'muted' }, 'No open gaps. Resolve a gap by editing its text above; it drops off this list.'))];
+    gaps.length ? h('div', { class: 'grow' }, gaps.map(g => gapRow(d, g))) : h('p', { class: 'muted' }, 'No open gaps. Answer or delete a gap here, or edit its text above; it drops off this list.'))];
+  if ((d.resolved || []).length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Answered Questions (' + d.resolved.length + ')'), h('p', { class: 'small muted' }, 'Kept as a record because the answers can change level of effort. They are also given to Claude when you regenerate or revise.'),
+    h('div', { class: 'grow' }, d.resolved.map((r, i) => h('div', { class: 'gi' }, h('div', { class: 'loc' }, r.loc), h('b', {}, r.q), h('div', { style: 'margin-top:4px' }, ed(r, 'a', { ph: 'Answer' })), delBtn(() => { d.resolved.splice(i, 1); onEdit(); rerender(); }, 'Remove answered question'))))));
   if (s4) {
     blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Identified Conflicts (' + s4.conflicts.length + ')'),
       s4.conflicts.length ? h('div', { class: 'grow' }, s4.conflicts.map(c => h('div', { class: 'gi' }, h('b', {}, c.issue), h('div', {}, c.detail)))) : h('p', { class: 'muted' }, 'No conflicts found between your notes, the client documents and the draft.')));
@@ -1875,6 +1903,7 @@ function sectionMd(d, key) {
 function reviewMd(d) {
   const L = ['## Internal review notes (remove before sending to the client)', '']; const gaps = collectGaps(d);
   L.push('### 1. Open gaps'); gaps.length ? gaps.forEach((g, i) => L.push(`${i + 1}. ${g.q}  _(${g.loc})_`)) : L.push('None.');
+  if ((d.resolved || []).length) { L.push('', '### Answered questions (kept for level of effort)'); d.resolved.forEach(r => L.push(`- **${r.q}** — ${r.a}  _(${r.loc})_`)); }
   if (d.s4) { L.push('', '### 2. Conflicts in the notes'); d.s4.conflicts.length ? d.s4.conflicts.forEach(c => L.push(`- **${c.issue}:** ${c.detail}`)) : L.push('None found.');
     L.push('', '### 3. Assumptions with delivery or pricing risk'); d.s4.risks.length ? d.s4.risks.forEach(r => L.push(`- **[${(r.risk || '').toUpperCase()}] ${r.assumption}** — ${r.why}${r.action ? ' Confirm / price in: ' + r.action : ''}`)) : L.push('None flagged.');
     if (d.s4.consistency.length) { L.push('', '### Consistency checks'); d.s4.consistency.forEach(c => L.push(`- ${c.issue}${c.fix ? ' — Fix: ' + c.fix : ''}`)); } }
