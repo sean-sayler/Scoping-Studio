@@ -824,9 +824,11 @@ TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architect
  "integrations":"BULLETS ONLY: one line per surrounding system, starting with \"- \", format \"System: direction and purpose, max 15 words\". If none appear in the sources, one bullet saying so plus a GAP.",
  "data_flows":[{"from":"","to":"","data":"","mechanism":"as stated in sources, otherwise [GAP: ...]"}],
  "design_points":[{"point":"a design decision","rationale":"one line tied to a business need"}],
+ "mockups":[{"title":"screen or experience name","description":"what it shows and who uses it, max 25 words"}],
  "architecture":{"mermaid_lines":["flowchart LR","..."],"description":"2-4 sentences describing the diagram for a reader who cannot see it"}
 }
 Key facts: 0-5 headline quantities that appear verbatim in the sources (sites, currencies, systems, users, volumes). Never estimate or round up. Use an empty array if the sources give none.
+Mockups: 0-6 screens, wireframes or user experiences that the sources explicitly describe or that are needed to show the key capabilities; name only ones the sources support. Use an empty array if none are described.
 Glossary: 6-15 canonical names for capabilities, systems and key objects that appear in the sources. Design points: 3-7.
 Mermaid rules: use "flowchart LR"; node ids are plain alphanumerics (A, B, SFDC1); every label in double quotes, e.g. A["Salesforce Health Cloud"]; edge labels in quotes, e.g. A -->|"Patient data"| B; group with subgraph "Salesforce" and "Surrounding systems" where useful; include ONLY systems named in the sources; no parentheses, semicolons or special characters outside quoted labels.
 
@@ -910,7 +912,7 @@ Instruction: ${instr}
 }
 
 /* ============ normalizers ============ */
-function norm1(o) { const a = o.architecture || {}; return { glossary: A_(o.glossary).map(g => ({ term: S_(g.term), note: S_(g.note) })), summary: T_(o.summary), key_facts: A_(o.key_facts).map(f => ({ value: S_(f.value), label: S_(f.label) })).filter(f => f.value.trim()), capabilities: T_(o.capabilities), data_model: T_(o.data_model), integrations: T_(o.integrations),
+function norm1(o) { const a = o.architecture || {}; return { glossary: A_(o.glossary).map(g => ({ term: S_(g.term), note: S_(g.note) })), summary: T_(o.summary), key_facts: A_(o.key_facts).map(f => ({ value: S_(f.value), label: S_(f.label) })).filter(f => f.value.trim()), mockups: A_(o.mockups).map(m => ({ title: S_(m.title), description: T_(m.description) })).filter(m => m.title.trim()), capabilities: T_(o.capabilities), data_model: T_(o.data_model), integrations: T_(o.integrations),
   data_flows: A_(o.data_flows).map(f => ({ from: S_(f.from), to: S_(f.to), data: S_(f.data), mechanism: S_(f.mechanism) })), design_points: A_(o.design_points).map(x => ({ point: S_(x.point), rationale: S_(x.rationale) })),
   architecture: { mermaid: A_(a.mermaid_lines).length ? A_(a.mermaid_lines).map(S_).join('\n') : S_(a.mermaid), description: T_(a.description) } }; }
 function norm2(o) { return { pillars: A_(o.pillars).map((p, i) => ({ n: i + 1, title: S_(p.title), description: S_(p.description), traces_to: S_(p.traces_to), tiles: A_(p.tiles).map(S_), gaps: A_(p.gaps).map(S_) })) }; }
@@ -1113,17 +1115,17 @@ function buildDoc(d) {
     h('h1', {}, ed(d, 'title', { single: true, cls: 'd-h1', ph: 'Document title' })),
     h('p', { class: 'meta' }, 'Salesforce implementation: ' + d.impl),
     s1 ? h('div', { class: 'd-exec' }, h('div', { class: 'd-eyebrow' }, 'Executive Summary'), h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' }))) : null));
-  const flowSec = (s1 && !(S.static && !S.staticSvg)) ? (() => {
+  const flowBlk = (s1 && !(S.static && !S.staticSvg)) ? (() => {
     const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s1.architecture.mermaid;
     if (S.static) box.innerHTML = S.staticSvg; else setTimeout(() => renderDiagram(box, s1.architecture.mermaid), 0);
-    return h('section', { class: 'd-band d-sec alt', id: 'd-flow' }, h2row('Process Flows', 's1', d), h('div', { class: 'd-card d-flowcard' }, h('h4', {}, 'Architecture Overview'), box,
+    return h('div', { id: 'd-flow', class: 'd-anchor' }, h('h3', {}, 'Process Flows'), h('div', { class: 'd-card d-flowcard' }, h('h4', {}, 'Architecture Overview'), box,
       h('div', { class: 'd-flowdesc' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' })),
       ui(h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s1.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render'))))));
   })() : null;
-  const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (flowSec) toc.push(['d-flow', 'Process Flows']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
+  const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
   if (s1) {
-    const facts = s1.key_facts || (s1.key_facts = []);
+    const facts = s1.key_facts || (s1.key_facts = []); const mocks = s1.mockups || (s1.mockups = []);
     kids.push(h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Design', 's1', d),
       facts.length ? h('div', { class: 'd-figs' }, facts.map((f, i) => h('div', { class: 'd-fig' }, h('b', {}, ed(f, 'value', { single: true })), h('span', {}, ed(f, 'label', { single: true })), delBtn(() => { facts.splice(i, 1); onEdit(); rerender(); }, 'Remove fact')))) : null,
       h('div', { class: 'd-grid3' }, dcard('Capabilities in scope', ed(s1, 'capabilities')), dcard('Data model and dependencies', ed(s1, 'data_model')), dcard('Integration landscape', ed(s1, 'integrations'))),
@@ -1131,14 +1133,19 @@ function buildDoc(d) {
         s1.data_flows.length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Data', 'Mechanism'].concat(S.static ? [] : ['']).map(x => h('th', {}, x)))),
           h('tbody', {}, s1.data_flows.map((f, i) => h('tr', {}, ['from', 'to', 'data', 'mechanism'].map(k => h('td', {}, ed(f, k, { single: true, ph: '—' }))), S.static ? null : h('td', {}, delBtn(() => { s1.data_flows.splice(i, 1); onEdit(); rerender(); }, 'Remove flow'))))))) : null,
         ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s1.data_flows.push({ from: '', to: '', data: '', mechanism: '' }); onEdit(); rerender(); } }, '+ Add Flow')))) : null,
+      flowBlk,
       h('h3', {}, 'Key Design Points'),
       h('div', { class: 'd-grid3' }, s1.design_points.map((x, i) => h('div', { class: 'd-card' },
         h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(x, 'point', { single: true })), delBtn(() => { s1.design_points.splice(i, 1); onEdit(); rerender(); }, 'Remove design point')),
         h('div', { class: 'd-why' }, ed(x, 'rationale', { single: true }))))),
       ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))),
+      (S.static && !mocks.length) ? null : h('h3', { id: 'd-mock', class: 'd-anchor' }, 'Mock Ups'),
+      mocks.length ? h('div', { class: 'd-grid3' }, mocks.map((m, i) => h('div', { class: 'd-card' },
+        h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(m, 'title', { single: true, ph: 'Screen or experience' })), delBtn(() => { mocks.splice(i, 1); onEdit(); rerender(); }, 'Remove mock up')),
+        h('div', { class: 'd-why' }, ed(m, 'description', { ph: 'What it shows and who uses it' }))))) : (S.static ? null : h('p', { class: 'd-why' }, 'No mock ups yet. Add one for each key screen or experience to be shown to the client.')),
+      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { mocks.push({ title: '', description: '' }); onEdit(); rerender(); } }, '+ Add Mock Up'))),
       s1.glossary.length ? ui(h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s1.glossary.length + ')'), h('div', { class: 'glos' }, s1.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null))))) : null));
   }
-  if (flowSec) kids.push(flowSec);
   if (s2) {
     const ps = s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
     kids.push(h('section', { class: 'd-band d-sec', id: 'd-s2' }, h2row('Engagement Pillars', 's2', d),
@@ -1220,7 +1227,7 @@ function sectionMd(d, key) {
   if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', ...(s.key_facts || []).map(f => '- **' + f.value + '** ' + f.label), ...((s.key_facts || []).length ? [''] : []), '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
     if (s.data_flows.length) { L.push(''); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }
     L.push('', '### Key design points'); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`));
-    L.push('', '### Architecture', '', s.architecture.description, '', '```mermaid', s.architecture.mermaid, '```', ''); }
+    L.push('', '### Mock ups'); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push('', '### Process flows', '', s.architecture.description, '', '```mermaid', s.architecture.mermaid, '```', ''); }
   if (key === 's2' && d.s2) { L.push('## Section 2: Engagement Pillars', ''); d.s2.pillars.forEach(p => { L.push(`### ${p.n}. ${p.title}`, p.description, ''); p.tiles.forEach(t => L.push('- ' + t)); p.gaps.forEach(g => L.push('- ' + g)); L.push(''); }); }
   if (key === 's3' && d.s3) { L.push('## Section 3: Assumptions and Out of Scope', '', '### Assumptions'); d.s3.assumptions.forEach(c => { L.push('', '#### ' + c.category); c.items.forEach(i => L.push('- ' + (i.proposed ? '[PROPOSED] ' : '') + i.text)); });
     L.push('', '### Out of scope'); d.s3.out_of_scope.forEach(i => L.push('- ' + (i.confirm ? '[CONFIRM] ' : '') + i.text + (i.path ? ' ' + i.path : ''))); L.push(''); }
