@@ -250,6 +250,8 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-pill{display:inline-block;border:1px solid var(--soft);color:var(--soft);border-radius:4px;padding:2px 10px;font-size:12.5px;font-weight:600}
 .d-hero h1{font-size:clamp(26px,3.6vw,42px);line-height:1.08;letter-spacing:-.02em;font-weight:800;margin:10px 0 12px}
 .d-hero .meta{color:var(--line);font-size:13.5px;margin:0 0 12px}
+.d-eyebrow{margin-top:6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.d-exec{border-top:1px solid rgba(255,255,255,.2);margin-top:14px;padding-top:10px}
 .d-hero .lede{font-size:17px;max-width:74ch;color:#fff}
 .d-hero .ed:hover{background:rgba(255,255,255,.1)}
 .d-route{background:var(--navy);padding:0 clamp(18px,3.4vw,44px) 30px}
@@ -271,6 +273,10 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-card{border:1px solid var(--line);border-radius:8px;padding:16px 18px;background:#fff}
 .d-card h4{margin:0 0 6px;font-size:15.5px;font-weight:700}
 .d-card p,.d-card li{font-size:14.5px}
+.d-card ul{list-style:none;padding:0;margin:0}
+.d-card li{position:relative;padding:5px 0 5px 16px;border-top:1px dashed var(--line)}
+.d-card li:first-child{border-top:0}
+.d-card li::before{content:'';position:absolute;left:2px;top:.95em;width:6px;height:6px;border-radius:50%;background:var(--soft)}
 .d-split{display:flex;gap:8px;align-items:flex-start}
 .d-why{font-size:14px;color:var(--muted)}
 .d-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:12px;margin:18px 0 4px}
@@ -798,7 +804,7 @@ SOURCE RULES
 - Where the sources are thin or ambiguous on something the section needs, insert an inline marker in exactly this form: [GAP: specific, answerable question]. One question per marker. Do not paper over gaps with vague language.
 - Tone: confident, clean, professional, trust-forward. No hype or filler (avoid "seamless", "robust", "cutting-edge", "leverage", "best-in-class", "holistic"). Plain words, short sentences.
 - Terminology: one name per capability, system and object across all sections. Reuse glossary names when a glossary is provided.
-${mode === 'outline' ? 'DEPTH: OUTLINE. Every prose field except the summary is 2-4 terse bullets, each on its own line starting with "- ". No paragraphs. The summary remains 3-5 sentences.' : 'DEPTH: FULL DRAFT. Write complete, client-ready prose. Narrative fields are 1-3 short paragraphs separated by a blank line.'}
+${mode === 'outline' ? 'DEPTH: OUTLINE. Every prose field except the summary is 2-4 terse bullets, each on its own line starting with "- ". No paragraphs. The summary stays a 3-4 sentence executive overview.' : 'DEPTH: FULL DRAFT. Write complete, client-ready prose. The summary is a short executive overview; capabilities, data model and integrations stay concise bullets as specified in the schema.'}
 OUTPUT: Return ONLY one valid JSON object. No markdown fences, no commentary. Escape newlines inside strings as \\n.`;
 }
 function promptS1(d, src, rev) {
@@ -807,11 +813,11 @@ function promptS1(d, src, rev) {
 TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architected and come together to meet the customer's needs, as a narrative a client architect would trust (not a feature list). JSON shape:
 {
  "glossary":[{"term":"canonical name","note":"meaning in this proposal, max 12 words"}],
- "summary":"3-5 sentences. Open with the business problem in the customer's terms, then the solution approach.",
+ "summary":"EXECUTIVE SUMMARY / PROJECT OVERVIEW for a senior reader: 3-4 short sentences, max 70 words total. Sentence 1: the business problem in the customer's terms. Sentence 2: the Salesforce solution. Sentence 3: the headline outcome. No lists, no jargon, no hype.",
  "key_facts":[{"value":"short figure, e.g. 11 or ~300","label":"what it counts, max 5 words"}],
- "capabilities":"Capabilities in scope and how they work together, outcome first.",
- "data_model":"Key objects/entities and relationships, identity and matching, data sources and dependencies. Only what the sources support.",
- "integrations":"Integration landscape: surrounding systems and how data moves between them and Salesforce, with direction. If none appear in the sources, say so in one sentence and add a GAP.",
+ "capabilities":"BULLETS ONLY: 4-8 lines, each starting with \"- \". Format: \"**Capability name**: what it delivers, max 15 words\". Outcome first. No intro sentence.",
+ "data_model":"BULLETS ONLY: 3-6 lines, each starting with \"- \", max 18 words each. Cover key objects and relationships, identity and matching, data sources and dependencies. Only what the sources support.",
+ "integrations":"BULLETS ONLY: one line per surrounding system, starting with \"- \", format \"System: direction and purpose, max 15 words\". If none appear in the sources, one bullet saying so plus a GAP.",
  "data_flows":[{"from":"","to":"","data":"","mechanism":"as stated in sources, otherwise [GAP: ...]"}],
  "design_points":[{"point":"a design decision","rationale":"one line tied to a business need"}],
  "architecture":{"mermaid_lines":["flowchart LR","..."],"description":"2-4 sentences describing the diagram for a reader who cannot see it"}
@@ -1041,9 +1047,10 @@ function ed(obj, key, o = {}) {
 }
 function tokens(text) {
   const f = document.createDocumentFragment(); const re = /\[(GAP:[^\]]*|PROPOSED|CONFIRM)\]/g; let i = 0, m;
-  while ((m = re.exec(text))) { if (m.index > i) f.append(text.slice(i, m.index)); f.append(h('span', { class: m[1].startsWith('GAP') ? 'gap' : 'tagtxt' }, m[0])); i = m.index + m[0].length; }
-  if (i < text.length) f.append(text.slice(i)); return f;
+  while ((m = re.exec(text))) { if (m.index > i) f.append(bold(text.slice(i, m.index))); f.append(h('span', { class: m[1].startsWith('GAP') ? 'gap' : 'tagtxt' }, m[0])); i = m.index + m[0].length; }
+  if (i < text.length) f.append(bold(text.slice(i))); return f;
 }
+function bold(t) { const f = document.createDocumentFragment(); t.split(/\*\*([^*]+)\*\*/).forEach((x, i) => { if (x) f.append(i % 2 ? h('b', {}, x) : x); }); return f; }
 function rich(text) {
   const f = document.createDocumentFragment();
   text.split(/\n{2,}/).forEach(par => { const lines = par.split('\n').filter(l => l.trim());
@@ -1101,7 +1108,7 @@ function buildDoc(d) {
   kids.push(h('header', { class: 'd-band d-hero' }, h('span', { class: 'd-pill' }, (d.mode === 'outline' ? 'Outline' : 'Draft') + ' · ' + when),
     h('h1', {}, ed(d, 'title', { single: true, cls: 'd-h1', ph: 'Document title' })),
     h('p', { class: 'meta' }, 'Salesforce implementation: ' + d.impl),
-    s1 ? h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' })) : null));
+    s1 ? h('div', { class: 'd-exec' }, h('div', { class: 'd-eyebrow' }, 'Executive Summary'), h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' }))) : null));
   if (s1 && !(S.static && !S.staticSvg)) {
     const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s1.architecture.mermaid;
     if (S.static) box.innerHTML = S.staticSvg; else setTimeout(() => renderDiagram(box, s1.architecture.mermaid), 0);
