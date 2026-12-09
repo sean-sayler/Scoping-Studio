@@ -880,7 +880,6 @@ TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architect
 {
  "glossary":[{"term":"canonical name","note":"meaning in this proposal, max 12 words"}],
  "summary":"EXECUTIVE SUMMARY / PROJECT OVERVIEW for a senior reader: 3-4 short sentences, max 70 words total. Sentence 1: the business problem in the customer's terms. Sentence 2: the Salesforce solution. Sentence 3: the headline outcome. No lists, no jargon, no hype.",
- "key_facts":[{"value":"short figure, e.g. 11 or ~300","label":"what it counts, max 5 words"}],
  "capabilities":"BULLETS ONLY: 4-8 lines, each starting with \"- \". Format: \"**Capability name**: the outcome it delivers, max 12 words. **Delivered with:** the Salesforce cloud, product or feature that provides it (for example Revenue Cloud CPQ, Health Cloud, Data Cloud, MuleSoft)\". Name only products the sources mention or that clearly fit the stated implementation; if unclear write [PROPOSED] after the product. No intro sentence.",
  "data_model":"BULLETS ONLY: 3-6 lines, each starting with \"- \", max 18 words each. Cover key objects and relationships, identity and matching, data sources and dependencies. Only what the sources support.",
  "integrations":"BULLETS ONLY: one line per surrounding system, starting with \"- \", format \"System: direction and purpose, max 15 words\". If none appear in the sources, one bullet saying so plus a GAP.",
@@ -888,7 +887,6 @@ TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architect
  "design_points":[{"point":"a design decision","rationale":"one line tied to a business need"}],
  "mockups":[{"title":"screen or experience name","description":"what it shows and who uses it, max 25 words"}]
 }
-Key facts: 0-5 headline quantities that appear verbatim in the sources (sites, currencies, systems, users, volumes). Never estimate or round up. Use an empty array if the sources give none.
 Mockups: 0-6 screens, wireframes or user experiences that the sources explicitly describe or that are needed to show the key capabilities; name only ones the sources support. Use an empty array if none are described.
 Glossary: 6-15 canonical names for capabilities, systems and key objects that appear in the sources. Design points: 3-7.
 
@@ -1179,7 +1177,7 @@ function flagChip(item, flag, label) {
   return h('button', { class: 'chipbtn', title: 'Click to clear once confirmed with the client or team', onclick: e => { e.stopPropagation(); item[flag] = false; onEdit(); rerender(); } }, label);
 }
 function dcard(title, ...kids) { return h('div', { class: 'd-card' }, h('h4', {}, title), ...kids); }
-function h2row(title, key, d, node) { return h('div', { class: 'd-h2row' }, h('h2', {}, node || title), ui(h('button', { class: 'btn sm', onclick: () => copyText(sectionMd(d, key), title + ' copied') }, 'Copy Section'))); }
+function h2row(title, key, d, node) { return h('div', { class: 'd-h2row' }, h('h2', {}, node || title)); }
 function scrollToId(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
 /* ============ mock ups ============ */
@@ -1626,9 +1624,8 @@ function buildDoc(d) {
   const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', (s3.labels && s3.labels.ass) || 'Assumptions'], ['d-oos', (s3.labels && s3.labels.oos) || 'Out of Scope']);
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
   if (s1) {
-    const facts = s1.key_facts || (s1.key_facts = []); const mocks = s1.mockups || (s1.mockups = []); mocks.forEach(m => { if (!m.id) m.id = uid(); }); setTimeout(fitMocks, 30);
+    const mocks = s1.mockups || (s1.mockups = []); mocks.forEach(m => { if (!m.id) m.id = uid(); }); setTimeout(fitMocks, 30);
     kids.push(h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Design', 's1', d),
-      facts.length ? h('div', { class: 'd-figs' }, facts.map((f, i) => h('div', { class: 'd-fig' }, h('b', {}, ed(f, 'value', { single: true })), h('span', {}, ed(f, 'label', { single: true })), delBtn(() => { facts.splice(i, 1); onEdit(); rerender(); }, 'Remove fact')))) : null,
       h('div', { class: 'd-grid3' }, dcard('Capabilities in scope', ed(s1, 'capabilities')), dcard('Data model and dependencies', ed(s1, 'data_model')), dcard('Integration landscape', ed(s1, 'integrations'))),
       (s1.data_flows.length || !S.static) ? h('div', {}, h('h3', {}, 'Data Flows'),
         s1.data_flows.length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Data', 'Mechanism'].concat(S.static ? [] : ['']).map(x => h('th', {}, x)))),
@@ -1712,7 +1709,7 @@ function wrapRefresh() { const w = $('#wrapup'); if (w && S.draft) w.replaceChil
 /* ============ export ============ */
 function sectionMd(d, key) {
   const L = [];
-  if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', ...(s.key_facts || []).map(f => '- **' + f.value + '** ' + f.label), ...((s.key_facts || []).length ? [''] : []), '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
+  if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
     if (s.data_flows.length) { L.push(''); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }
     L.push('', '### Key design points'); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`));
     (s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); ensureProc(p); p.steps.forEach((t, i) => L.push((i + 1) + '. **' + t.title + '**' + (t.description ? ': ' + t.description : ''))); }); L.push('', '### Mock ups'); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push(''); }
