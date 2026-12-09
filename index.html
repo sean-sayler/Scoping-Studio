@@ -1292,7 +1292,55 @@ function wrapLines(t, max, maxLines) {
   if (L.length > maxLines) { L.length = maxLines; L[maxLines - 1] = L[maxLines - 1].replace(/.{0,2}$/, '') + '…'; } return L;
 }
 const xe = t => S_(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function elbow(sx, sy, tx, ty, mx) { const r = Math.min(9, Math.abs(ty - sy) / 2, Math.abs(mx - sx), Math.abs(tx - mx)); if (sy === ty || r < 2) return 'M' + sx + ' ' + sy + ' H' + tx; const d = ty > sy ? 1 : -1; return 'M' + sx + ' ' + sy + ' H' + (mx - r) + ' Q' + mx + ' ' + sy + ' ' + mx + ' ' + (sy + d * r) + ' V' + (ty - d * r) + ' Q' + mx + ' ' + ty + ' ' + (mx + r) + ' ' + ty + ' H' + tx; }
+function roundPath(pts, rm) {
+  let d = 'M' + pts[0][0] + ' ' + pts[0][1];
+  for (let i = 1; i < pts.length - 1; i++) { const p0 = pts[i - 1], p = pts[i], p1 = pts[i + 1]; const l0 = Math.hypot(p[0] - p0[0], p[1] - p0[1]), l1 = Math.hypot(p1[0] - p[0], p1[1] - p[1]); const r = Math.min(rm, l0 / 2, l1 / 2);
+    d += ' L' + (p[0] + (p0[0] - p[0]) / l0 * r) + ' ' + (p[1] + (p0[1] - p[1]) / l0 * r) + ' Q' + p[0] + ' ' + p[1] + ' ' + (p[0] + (p1[0] - p[0]) / l1 * r) + ' ' + (p[1] + (p1[1] - p[1]) / l1 * r); }
+  const L = pts[pts.length - 1]; return d + ' L' + L[0] + ' ' + L[1];
+}
+// Orthogonal router: shortest path on a grid of channels that avoids every box, penalises bends, overlaps and crossings.
+function routeProc(E, pos, NW, W, H, HD, GAP) {
+  const R = pos.map(P => ({ l: P.x - NW / 2, r: P.x + NW / 2, t: P.y - P.h / 2, b: P.y + P.h / 2, cx: P.x, cy: P.y }));
+  const rd = v => Math.round(v * 2) / 2, xs = new Set([rd(HD + 8), rd(W - 8)]), ys = new Set([6, rd(H - 6)]);
+  R.forEach(q => { [q.l, q.r, q.cx].forEach(v => xs.add(rd(v))); [q.t, q.b, q.cy].forEach(v => ys.add(rd(v)));
+    for (let k = 1; k <= 5; k++) { const a = q.r + GAP * k / 6, b = q.l - GAP * k / 6; if (a <= W - 8) xs.add(rd(a)); if (b >= HD + 8) xs.add(rd(b)); }
+    [q.t - 8, q.t - 16, q.b + 8, q.b + 16].forEach(v => { if (v >= 6 && v <= H - 6) ys.add(rd(v)); }); });
+  const X = [...xs].sort((a, b) => a - b), Y = [...ys].sort((a, b) => a - b), nx = X.length, ny = Y.length, ixOf = new Map(X.map((v, i) => [v, i])), iyOf = new Map(Y.map((v, i) => [v, i]));
+  const vert = (ix, iy) => iy * nx + ix, blocked = new Uint8Array(nx * ny);
+  for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) if (R.some(q => X[ix] >= q.l - .01 && X[ix] <= q.r + .01 && Y[iy] >= q.t - .01 && Y[iy] <= q.b + .01)) blocked[vert(ix, iy)] = 1;
+  const NS = nx * ny * 4, usedH = new Set(), usedV = new Set(), flH = new Uint8Array(nx * ny), flV = new Uint8Array(nx * ny), portUse = new Map(), DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const pd = (q, p) => p === 'R' ? { x: q.r, y: q.cy, out: 0 } : p === 'L' ? { x: q.l, y: q.cy, out: 1 } : p === 'B' ? { x: q.cx, y: q.b, out: 2 } : { x: q.cx, y: q.t, out: 3 };
+  const pv = (q, p) => { const d = pd(q, p); return vert(ixOf.get(rd(d.x)), iyOf.get(rd(d.y))); };
+  function heap() { const a = []; return { get size() { return a.length; }, push(c, s) { a.push([c, s]); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } },
+    pop() { const top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; } }; }
+  function find(e) {
+    const A = R[e.from], B = R[e.to], fwd = B.cx > A.cx + 1;
+    const sp = fwd ? [['R', 0], ['B', 10], ['T', 10]] : [['B', 0], ['T', 6], ['R', 14]], tp = fwd ? [['L', 0], ['T', 10], ['B', 10]] : [['B', 0], ['T', 6], ['L', 14]];
+    const dist = new Float64Array(NS).fill(Infinity), par = new Int32Array(NS).fill(-1), hp = heap(), exempt = new Set(), tg = new Map();
+    sp.forEach(([p, pen]) => { const v = pv(A, p), s = v * 4 + pd(A, p).out, c = pen + (portUse.get(e.from + 'p' + p) || 0) * 160; exempt.add(v); if (c < dist[s]) { dist[s] = c; hp.push(c, s); } });
+    tp.forEach(([p, pen]) => { const v = pv(B, p); exempt.add(v); tg.set(v, { p, pen: pen + (portUse.get(e.to + 'p' + p) || 0) * 160, dir: pd(B, p).out ^ 1 }); });
+    let best = Infinity, bs = -1;
+    while (hp.size) {
+      const [c, s] = hp.pop(); if (c > dist[s]) continue; if (c >= best) break;
+      const v = (s / 4) | 0, d = s & 3, tt = tg.get(v); if (tt && tt.dir === d && c + tt.pen < best) { best = c + tt.pen; bs = s; }
+      const ix = v % nx, iy = (v / nx) | 0;
+      for (let nd = 0; nd < 4; nd++) {
+        if ((nd ^ 1) === d) continue; const jx = ix + DIRS[nd][0], jy = iy + DIRS[nd][1]; if (jx < 0 || jy < 0 || jx >= nx || jy >= ny) continue;
+        const w = vert(jx, jy); if (blocked[w] && !exempt.has(w)) continue;
+        const len = Math.abs(X[jx] - X[ix]) + Math.abs(Y[jy] - Y[iy]); let cost = c + len + (nd !== d ? 26 : 0);
+        if (nd < 2) { if (usedH.has(iy + ':' + Math.min(ix, jx))) cost += 20 + len * 3; if (flV[w] && !flH[w]) cost += 14; } else { if (usedV.has(ix + ':' + Math.min(iy, jy))) cost += 20 + len * 3; if (flH[w] && !flV[w]) cost += 14; }
+        const s2 = w * 4 + nd; if (cost < dist[s2]) { dist[s2] = cost; par[s2] = s; hp.push(cost, s2); }
+      }
+    }
+    if (bs < 0) return [[A.cx, A.cy], [B.cx, B.cy]];
+    const vs = []; for (let s = bs; s >= 0; s = par[s]) vs.push((s / 4) | 0); vs.reverse();
+    vs.forEach((v, k) => { const ix = v % nx, iy = (v / nx) | 0; if (k) { const u = vs[k - 1], ux = u % nx, uy = (u / nx) | 0; if (k > 1 && k < vs.length - 1 || vs.length === 2 && false) { if (uy === iy) usedH.add(iy + ':' + Math.min(ix, ux)); else usedV.add(ix + ':' + Math.min(iy, uy)); } if (uy === iy) { flH[v] = 1; flH[u] = 1; } else { flV[v] = 1; flV[u] = 1; } } });
+    sp.forEach(([p]) => { if (pv(A, p) === vs[0]) portUse.set(e.from + 'p' + p, (portUse.get(e.from + 'p' + p) || 0) + 1); }); const tt = tg.get(vs[vs.length - 1]); if (tt) portUse.set(e.to + 'p' + tt.p, (portUse.get(e.to + 'p' + tt.p) || 0) + 1);
+    const pts = vs.map(v => [X[v % nx], Y[(v / nx) | 0]]); return pts.filter((p, k) => !k || k === pts.length - 1 || !((pts[k - 1][0] === p[0] && p[0] === pts[k + 1][0]) || (pts[k - 1][1] === p[1] && p[1] === pts[k + 1][1])));
+  }
+  const order = E.map((e, i) => i).sort((a, b) => { const f = i => Math.abs(R[E[i].from].cx - R[E[i].to].cx) + Math.abs(R[E[i].from].cy - R[E[i].to].cy); return f(a) - f(b); }); const out = [];
+  order.forEach(i => { out[i] = find(E[i]); }); return out;
+}
 function procSvg(p, sel) {
   const n = p.steps.length; if (!n) return '';
   const E = procEdges(p); const col = Array(n).fill(0);
@@ -1308,10 +1356,10 @@ function procSvg(p, sel) {
   o += '<rect width="' + W + '" height="' + H + '" fill="#fff"/><rect x="' + HD + '" width="' + (W - HD) + '" height="' + H + '" fill="url(#gd' + id + ')"/>';
   p.lanes.forEach((l, i) => { const c = LANE_COL[i % LANE_COL.length], light = i % LANE_COL.length >= 4; o += '<rect x="0" y="' + laneTop[i] + '" width="' + W + '" height="' + laneH[i] + '" fill="none" stroke="#B9C5D0"/><rect x="0" y="' + laneTop[i] + '" width="' + HD + '" height="' + laneH[i] + '" fill="' + c + '"/>';
     const t = wrapLines(l.name, Math.max(10, Math.floor(laneH[i] / 7.5)), 2); t.forEach((x, k) => { o += '<text transform="translate(' + (HD / 2 + (k - (t.length - 1) / 2) * 14 + 4) + ' ' + (laneTop[i] + laneH[i] / 2) + ') rotate(-90)" text-anchor="middle" fill="' + (light ? '#13294B' : '#fff') + '" font-size="12" font-weight="700">' + xe(x) + '</text>'; }); });
-  E.forEach(e => { const A = pos[e.from], B = pos[e.to]; let d_, lx, ly, lw = 0;
-    if (e.from < e.to) { const sx = A.x + NW / 2, tx = B.x - NW / 2, mx = sx + GAP / 2; d_ = elbow(sx, A.y, tx, B.y, mx); lx = A.y === B.y ? (sx + tx) / 2 : mx; ly = A.y === B.y ? A.y - 7 : (A.y + B.y) / 2 + 3; }
-    else { const yb = Math.max(A.y + A.h / 2, B.y + B.h / 2) + 14; d_ = 'M' + A.x + ' ' + (A.y + A.h / 2) + ' V' + (yb - 8) + ' Q' + A.x + ' ' + yb + ' ' + (A.x - 8) + ' ' + yb + ' H' + (B.x + 8) + ' Q' + B.x + ' ' + yb + ' ' + B.x + ' ' + (yb - 8) + ' V' + (B.y + B.h / 2); lx = (A.x + B.x) / 2; ly = yb - 5; }
-    o += '<path d="' + d_ + '" fill="none" stroke="#32556C" stroke-width="1.6" stroke-linejoin="round"' + (e.from > e.to ? ' stroke-dasharray="5 4"' : '') + ' marker-end="url(#ar' + id + ')"/>';
+  const routes = routeProc(E, pos, NW, W, H, HD, GAP);
+  E.forEach((e, k) => { const pts = routes[k]; let bi = 0, bl = -1; for (let q = 0; q < pts.length - 1; q++) { const l = Math.abs(pts[q + 1][0] - pts[q][0]) + Math.abs(pts[q + 1][1] - pts[q][1]); if (l > bl) { bl = l; bi = q; } }
+    const lx = (pts[bi][0] + pts[bi + 1][0]) / 2, ly = (pts[bi][1] + pts[bi + 1][1]) / 2 + 3;
+    o += '<path d="' + roundPath(pts, 9) + '" fill="none" stroke="#32556C" stroke-width="1.6" stroke-linejoin="round"' + (e.from > e.to ? ' stroke-dasharray="5 4"' : '') + ' marker-end="url(#ar' + id + ')"/>';
     if (e.label) { const w = e.label.length * 6.4 + 10; o += '<rect x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="14" rx="7" fill="#fff" stroke="#C5CFD7"/><text x="' + lx + '" y="' + (ly + 0.5) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#32556C">' + xe(e.label) + '</text>'; } });
   p.steps.forEach((s, i) => { const P = pos[i], on = sel === s.id, c = LANE_COL[P.li % LANE_COL.length]; const dark = s.type === 'start' || s.type === 'end'; const fill = on ? '#DCEBF3' : s.type === 'decision' ? '#EAF2F7' : dark ? '#13294B' : '#fff'; const stroke = on ? '#13294B' : '#32556C';
     o += '<g class="pstep" data-i="' + i + '" data-title="' + xe(s.title) + '" data-desc="' + xe(s.description) + '" tabindex="0" role="button" aria-label="Step ' + (i + 1) + ': ' + xe(s.title) + '" style="cursor:pointer"><title>' + xe(s.title) + '</title>';
