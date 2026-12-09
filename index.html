@@ -1041,14 +1041,7 @@ function startGenerate() {
   if (S.gen && S.gen.running) { toast('A draft is already running'); return; }
   const bad = validate();
   if (bad) { S.tab = 'inputs'; renderTop(); renderPage(); const el = $('#f-' + bad); el && el.focus(); toast('A few details are needed before drafting'); return; }
-  const pick = mode => ({ label: mode });
-  const go = mode => { generate(mode); };
-  modal({ title: 'Full draft or outline?', body: h('div', {},
-    h('p', { class: 'muted small' }, 'Choose for this run. ' + (S.draft ? 'This replaces the current draft; the previous one is saved in Version History.' : '')),
-    h('div', { class: 'choices' },
-      h('button', { class: 'choice', onclick: e => { e.target.closest('.ov').remove(); go('full'); } }, h('b', {}, 'Full draft'), h('span', { class: 'small muted' }, 'Client-ready prose across all three sections. Use when you are close to submitting.')),
-      h('button', { class: 'choice', onclick: e => { e.target.closest('.ov').remove(); go('outline'); } }, h('b', {}, 'Outline'), h('span', { class: 'small muted' }, 'Terse bullets for each layer so you can align on structure and content before writing prose.')))),
-    actions: [{ label: 'Cancel' }] });
+  generate('full');
 }
 const MAX_VERSIONS = 100;
 function snapshotVersion(label) {
