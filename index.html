@@ -1383,17 +1383,17 @@ const xh = t => S_(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g,
 function lucidSpec(p) {
   const n = p.steps.length, E = procEdges(p), col = Array(n).fill(0);
   for (let i = 0; i < n; i++) E.forEach(e => { if (e.to === i && e.from < i) col[i] = Math.max(col[i], col[e.from] + 1); });
-  const cols = Math.max(...col) + 1, TB = 50, NW = 200, PITCH = 320, ROWH = 160;
+  const cols = Math.max(...col) + 1, TB = 44, NW = 160, PITCH = 230, ROWH = 130;
   const laneIdx = new Map(p.lanes.map((l, i) => [l.id, i])), used = new Map(), slot = Array(n).fill(0), laneSlots = p.lanes.map(() => 1);
   p.steps.forEach((s, i) => { const li = laneIdx.get(s.lane) || 0, k = li + ':' + col[i], c = used.get(k) || 0; used.set(k, c + 1); slot[i] = c; laneSlots[li] = Math.max(laneSlots[li], c + 1); });
-  const laneH = laneSlots.map(c => Math.max(220, c * ROWH + 80)), laneTop = []; let y = 0; laneH.forEach(h_ => { laneTop.push(y); y += h_; });
-  const W = TB + 60 + cols * PITCH - (PITCH - NW) + 60, H = y;
-  const pos = p.steps.map((s, i) => { const li = laneIdx.get(s.lane) || 0, dec = s.type === 'decision', dark = s.type === 'start' || s.type === 'end'; return { x: TB + 60 + col[i] * PITCH + NW / 2, y: laneTop[li] + 40 + slot[i] * ROWH + ROWH / 2, h: dec ? 120 : dark ? 70 : 90, dec, dark }; });
+  const laneH = laneSlots.map(c => Math.max(180, c * ROWH + 60)), laneTop = []; let y = 0; laneH.forEach(h_ => { laneTop.push(y); y += h_; });
+  const W = TB + 40 + cols * PITCH - (PITCH - NW) + 40, H = y;
+  const pos = p.steps.map((s, i) => { const li = laneIdx.get(s.lane) || 0, dec = s.type === 'decision', dark = s.type === 'start' || s.type === 'end'; return { x: TB + 40 + col[i] * PITCH + NW / 2, y: laneTop[li] + 30 + slot[i] * ROWH + ROWH / 2, h: dec ? 110 : dark ? 60 : 80, dec, dark }; });
   const routes = routeProc(E, pos, NW, W, H, TB, PITCH - NW);
   const shapes = [{ id: 'pool', type: 'swimLanes', boundingBox: { x: 0, y: 0, w: W, h: H }, vertical: false, titleBar: { height: TB, verticalText: true }, assistedLayout: false,
     lanes: p.lanes.map((l, i) => ({ title: S_(l.name) || 'Lane', width: laneH[i], headerFill: LANE_COL[i % LANE_COL.length], laneFill: '#F0F3F6' })) }];
   p.steps.forEach((s, i) => { const P = pos[i];
-    shapes.push({ id: 's_' + p.steps[i].id, type: P.dec ? 'decision' : P.dark ? 'terminator' : 'process', boundingBox: { x: P.x - NW / 2, y: P.y - P.h / 2, w: NW, h: P.h }, text: '<p style="font-size:18px;text-align:center">' + xh((i + 1) + '. ' + (s.title || 'Untitled step')) + '</p>',
+    shapes.push({ id: 's_' + p.steps[i].id, type: P.dec ? 'decision' : P.dark ? 'terminator' : 'process', boundingBox: { x: P.x - NW / 2, y: P.y - P.h / 2, w: NW, h: P.h }, text: '<p style="font-size:16px;text-align:center">' + xh((i + 1) + '. ' + (s.title || 'Untitled step')) + '</p>',
       style: { fill: { type: 'color', color: P.dark ? '#13294B' : P.dec ? '#EAF2F7' : '#FFFFFF' }, stroke: { color: P.dark ? '#13294B' : '#32556C', width: 2, style: 'solid' }, textColor: P.dark ? '#FFFFFF' : '#13294B' }, ...(S_(s.description).trim() ? { note: S_(s.description) } : {}) }); });
   const rel = (P, pt) => ({ x: Math.max(0, Math.min(1, (pt[0] - (P.x - NW / 2)) / NW)), y: Math.max(0, Math.min(1, (pt[1] - (P.y - P.h / 2)) / P.h)) });
   const lines = E.map((e, k) => { const r = routes[k], pinned = r && r.sp && r.tp; const l = { id: 'l' + k, lineType: 'elbow',
@@ -1421,6 +1421,17 @@ async function lucidCreate(d, p) {
     p.lucid = { id, url: url.startsWith('https://lucid.app/') ? url : '', createdAt: Date.now() }; S.lucidSynced.delete(p.id); delete S.lucidImg[p.id]; delete S.lucidErr[p.id]; onEdit(); toast('Created in Lucidchart');
   } catch (e) { toast(lucidErr(e), 8000); }
   finally { S.lucidBusy.delete(p.id); rerender(); }
+}
+// Lucid's export has wide blank margins; trim them so the diagram fills its container.
+function cropMargins(src, pad) {
+  return new Promise(res => { const im = new Image(); im.onload = () => { try {
+    const w = im.naturalWidth, hgt = im.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = hgt; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, hgt); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, w, hgt).data; let x0 = w, y0 = hgt, x1 = -1, y1 = -1;
+    for (let y = 0; y < hgt; y++) for (let xx = 0; xx < w; xx++) { const i = (y * w + xx) * 4; if (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    if (x1 < 0) return res(src);
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(hgt - 1, y1 + pad);
+    const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height); res(o.toDataURL('image/png'));
+  } catch (e) { res(src); } }; im.onerror = () => res(src); im.src = src; });
 }
 function parseLucid(doc, p) {
   const nodes = [], edges = [];
@@ -1450,7 +1461,7 @@ async function lucidSync(p, manual) {
     const fresh = { cache: { staleTime: 0, gcTime: 60000, refresh: true } };
     const [img, doc] = await Promise.all([mcp.callTool('Lucid', 'lucid_export_document_as_PNG', { document_id: p.lucid.id }, fresh), mcp.callTool('Lucid', 'fetch', { id: p.lucid.id }, fresh).catch(e => { if (manual) throw e; return null; })]);
     const im = A_(img.content).find(c => c.type === 'image'); if (!im) throw { message: 'Lucid returned no picture for this document.' };
-    S.lucidImg[p.id] = { src: 'data:' + (im.mimeType || 'image/png') + ';base64,' + im.data, at: Date.now() };
+    S.lucidImg[p.id] = { src: await cropMargins('data:' + (im.mimeType || 'image/png') + ';base64,' + im.data, 6), at: Date.now() };
     let changed = false;
     if (doc) { const pl = doc.payload || {}; let data = pl.text; if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } } else data = pl.pages ? pl : null;
       if (data) { const r = parseLucid(data, p), before = JSON.stringify([p.lanes, p.steps]); p.lanes = r.lanes; p.steps = r.steps; ensureProc(p); changed = before !== JSON.stringify([p.lanes, p.steps]); if (changed) { if (!p.steps.some(x => x.id === S.selStep[p.id])) S.selStep[p.id] = null; onEdit(); } } }
@@ -1541,7 +1552,7 @@ function processCard(d, p, i, list) {
   const dg = h('div', { class: 'd-pdiag' }); const detail = h('div', { class: 'd-pdetail' }); const tiles = h('div', {});
   const drawDiagram = () => {
     const im = S.lucidImg[p.id], er = S.lucidErr[p.id];
-    if (p.lucid && im) dg.replaceChildren(h('img', { src: im.src, alt: (p.title || 'Process') + ' diagram', style: 'display:block;width:100%;height:auto' }));
+    if (p.lucid && im) dg.replaceChildren(h('img', { src: im.src, alt: (p.title || 'Process') + ' diagram', style: 'display:block;margin:0 auto;max-width:100%;height:auto' }));
     else dg.replaceChildren(h('div', { class: 'd-mockempty' }, p.lucid ? (er || 'Loading the diagram from Lucidchart…') : (busy || lbusy) ? 'Claude is creating this diagram in Lucidchart…' : p.steps.length ? 'Not in Lucidchart yet. Choose Create In Lucidchart.' : 'No steps yet.'));
     if (p.lucid && !S.static && !S.lucidSynced.has(p.id)) { S.lucidSynced.add(p.id); setTimeout(() => lucidSync(p, false), 0); }
   };
