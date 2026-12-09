@@ -417,6 +417,9 @@ function loadScript(src) {
     document.head.append(s);
   });
 }
+function askConfirm(msg, onYes, yesLabel) {
+  modal({ title: 'Please Confirm', body: h('p', { style: 'margin:8px 0 0;line-height:1.5' }, msg), actions: [{ label: 'Cancel' }, { label: yesLabel || 'Delete', kind: 'dark', onClick: onYes }] });
+}
 function modal({ title, body, actions }) {
   const close = () => ov.remove();
   const ov = h('div', { class: 'ov', onclick: e => { if (e.target === ov) close(); } },
@@ -1172,8 +1175,8 @@ function draftView() {
   const busy = g && g.running; histSync(); setTimeout(histBtns, 0);
   const tb = h('div', { class: 'tbar' },
     h('button', { class: 'btn primary', onclick: startGenerate, disabled: busy }, 'Regenerate Draft'),
-    h('button', { class: 'btn', onclick: () => copyFormatted(d) }, 'Copy formatted'),
-    h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
+    h('button', { class: 'btn', onclick: () => exportGuard(d, 'Copy Anyway', () => copyFormatted(d)) }, 'Copy formatted'),
+    h('button', { class: 'btn dark', onclick: () => exportGuard(d, 'Download Anyway', () => downloadHtml(d)) }, 'Download HTML'),
     h('span', { class: 'spacer' }),
     h('button', { class: 'btn sm', onclick: versionsModal, disabled: busy }, 'Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : '')),
     h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
@@ -1287,7 +1290,7 @@ function subCluster(d, u) {
   const vis = par === 's1' ? visSub(d) : sib.map(x => 'u' + x.id); const i = vis.indexOf(key);
   const mv = dir => { if (par === 's1') { if (moveIn(subOrder(d), vis, key, dir)) afterMove('d-sub-' + key); } else { const o = sib[i + dir]; if (!o) return; const a = d.subs.indexOf(u), b = d.subs.indexOf(o); [d.subs[a], d.subs[b]] = [d.subs[b], d.subs[a]]; afterMove('d-sub-' + key); } };
   return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => mv(-1), onDown: () => mv(1),
-    onDel: () => { if (S_(u.body).trim() && !confirm('Delete this sub-section and its text?')) return; d.subs = d.subs.filter(x => x !== u); if (d.s1 && d.s1.order) d.s1.order = d.s1.order.filter(k => k !== key); onEdit(); rerender(); } });
+    onDel: () => { const run = () => { d.subs = d.subs.filter(x => x !== u); if (d.s1 && d.s1.order) d.s1.order = d.s1.order.filter(k => k !== key); onEdit(); rerender(); }; if (S_(u.body).trim()) askConfirm('Delete this sub-section and its text? Undo can bring it back.', run); else run(); } });
 }
 function subSec(d, u) {
   return h('div', { id: 'd-sub-u' + u.id, class: 'd-usub' }, h('div', { class: 'd-h3row' }, h('h3', {}, ed(u, 'title', { single: true, ph: 'Sub-section title' })),
@@ -1300,8 +1303,8 @@ function topCluster(d, k) {
   const vis = visTop(d), i = vis.indexOf(k);
   return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(topOrder(d), vis, k, -1)) afterMove('d-' + k); }, onDown: () => { if (moveIn(topOrder(d), vis, k, 1)) afterMove('d-' + k); },
     onAdd: () => addMenu(d, k), onDel: () => {
-      if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && S_(c.body).trim() && !confirm('Delete this section and its text?')) return; d.custom = d.custom.filter(x => x !== c); d.order = d.order.filter(x => x !== k); d.subs = (d.subs || []).filter(x => x.parent !== k); onEdit(); rerender(); }
-      else if (confirm('Delete this section? You can bring it back from any section\'s Add button.')) setHide(d, k, true); } });
+      if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); const run = () => { d.custom = d.custom.filter(x => x !== c); d.order = d.order.filter(x => x !== k); d.subs = (d.subs || []).filter(x => x.parent !== k); onEdit(); rerender(); }; if (c && S_(c.body).trim()) askConfirm('Delete this section and its text? Undo can bring it back.', run); else run(); }
+      else askConfirm('Delete this section? You can bring it back from any section\'s + Add menu.', () => setHide(d, k, true)); } });
 }
 function h2row(title, key, d, node, extra) { return h('div', { class: 'd-h2row' }, h('h2', {}, node || lab(d, 'h_' + key, title)), h('div', { class: 'row', style: 'gap:10px' }, extra || null, topCluster(d, key))); }
 function h3row(d, k, dflt, id) {
@@ -1779,7 +1782,7 @@ function processCard(d, p, i, list) {
         p.lucid ? null : h('button', { class: 'btn sm dark', disabled: busy || lbusy || !p.steps.length, onclick: () => lucidCreate(d, p) }, lbusy ? 'Working' : 'Create In Lucidchart'),
         p.lucid && p.lucid.url ? h('a', { class: 'btn sm dark', href: p.lucid.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open In Lucidchart') : null,
         p.lucid ? h('button', { class: 'btn sm', disabled: lbusy, onclick: () => lucidSync(p, true) }, lbusy ? 'Working' : 'Sync From Lucidchart') : null,
-        p.lucid ? h('button', { class: 'btn sm', disabled: busy || lbusy, title: 'Claude rewrites the steps from the process description and builds a new Lucidchart diagram', onclick: () => { if (confirm('Claude will rewrite the steps from the process description and build a new Lucidchart diagram. Changes you made in the current diagram are not copied over, and the old one stays in your Lucid account. Continue?')) genProcess(d, p, 'description').then(() => { if (p.steps.length) lucidCreate(d, p); }); } }, busy ? 'Working' : 'Regenerate With Claude') : null),)),
+        p.lucid ? h('button', { class: 'btn sm', disabled: busy || lbusy, title: 'Claude rewrites the steps from the process description and builds a new Lucidchart diagram', onclick: () => askConfirm('Claude will rewrite the steps from the process description and build a new Lucidchart diagram. Changes you made in the current diagram are not copied over, and the old one stays in your Lucid account. Continue?', () => genProcess(d, p, 'description').then(() => { if (p.steps.length) lucidCreate(d, p); }), 'Regenerate') }, busy ? 'Working' : 'Regenerate With Claude') : null),)),
     h('div', { class: 'd-pwrap' }, dg), S.static ? null : h('div', { class: 'd-about' }, helpTxt, helpBox), detail);
 }
 function buildDoc(d) {
@@ -1996,6 +1999,15 @@ function mdToHtml(md) {
     if (hd) out += `<h${hd[1].length}>` + inl(hd[2]) + `</h${hd[1].length}>`; else if (l.trim()) out += '<p>' + inl(l) + '</p>';
   });
   return out + (ul ? '</ul>' : '');
+}
+function exportGuard(d, goLabel, proceed) {
+  const md = toMarkdown(d); const n = { gap: 0, proposed: 0, confirm: 0 };
+  (md.match(/\[(GAP:[^\]]*|PROPOSED|CONFIRM)\]/g) || []).forEach(t => { if (t.startsWith('[GAP')) n.gap++; else if (t === '[PROPOSED]') n.proposed++; else n.confirm++; });
+  const total = n.gap + n.proposed + n.confirm; if (!total) return proceed();
+  const parts = [n.gap ? n.gap + ' open gap' + (n.gap > 1 ? 's' : '') + ' ([GAP: …] markers)' : null, n.proposed ? n.proposed + ' [PROPOSED] item' + (n.proposed > 1 ? 's' : '') : null, n.confirm ? n.confirm + ' [CONFIRM] item' + (n.confirm > 1 ? 's' : '') : null].filter(Boolean);
+  modal({ title: 'Open items will appear in this document', body: h('div', {}, h('p', {}, 'The client would see these as visible markers in the text:'), h('ul', {}, parts.map(x => h('li', {}, x))),
+    h('p', { class: 'small muted' }, 'Answer or delete gaps under Open Gaps, and clear [PROPOSED] or [CONFIRM] flags by clicking them once they are confirmed.')),
+    actions: [{ label: 'Review First', kind: 'dark', onClick: () => { const w = $('#wrapup'); if (w) w.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, { label: goLabel, onClick: proceed }] });
 }
 async function copyFormatted(d) {
   const md = toMarkdown(d); const html = '<div style="font-family:Montserrat,Arial,sans-serif">' + mdToHtml(md) + '</div>';
