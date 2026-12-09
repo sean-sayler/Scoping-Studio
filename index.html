@@ -276,6 +276,17 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-sugrow{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
 .d-vers{display:grid;gap:8px;max-height:340px;overflow:auto}
 .d-ver{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.d-pwrap{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.d-pdiag svg{display:block;max-width:none}
+.d-pdetail{margin-top:10px;border:1px solid var(--line);border-left:3px solid var(--soft);border-radius:8px;background:var(--tint);padding:10px 12px;display:grid;gap:6px;font-size:14px}
+.d-pdetail input,.d-pdetail textarea,.d-pdetail select{border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit;font-size:13.5px;background:#fff;width:100%}
+.d-pdetail select{width:auto;max-width:100%}
+.d-pdetail .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.d-pdetail p{margin:4px 0 0}
+.d-step{cursor:pointer}
+.d-step.on{border-left-color:var(--navy);background:#fff;box-shadow:0 0 0 2px var(--soft)}
+.d-lanes{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.d-lane{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:#fff;font-size:13px;font-weight:600}
 .d-flowcard{margin-top:16px}
 .d-flowcard .diag{border:0;padding:8px 0 4px;background:transparent;overflow-x:auto;text-align:center}
 .d-flowcard .diag svg{max-width:100%;height:auto}
@@ -471,7 +482,7 @@ class LocalStore {
 }
 
 /* ============ state ============ */
-const S = { procBusy: new Set(), staticSvgs: {}, store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
+const S = { procBusy: new Set(), selStep: {}, store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
   gen: null, queue: new Map(), flushing: false, saveState: 'idle', saveErr: '', openP: new Set([0]), mid: 0, errs: {}, reviseOpen: false, includeReview: true };
 const MAX_DOC_CHARS = 180000, CTX_BUDGET = 120000;
 const CATS = ['Client responsibilities and resourcing', 'Data and migration', 'Environments and licensing', 'Integrations and third-party systems', 'Timeline and governance', 'Testing and UAT'];
@@ -526,7 +537,7 @@ async function init() {
 async function openProject(id) {
   if (S.cur) await flush();
   const p = S.projects.find(x => x.id === id); if (!p) return;
-  S.cur = p; S.files = []; S.mocks = {}; S.versions = []; S.mockBusy = new Set(); S.procBusy = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
+  S.cur = p; S.files = []; S.mocks = {}; S.versions = []; S.selStep = {}; S.mockBusy = new Set(); S.procBusy = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
   try { localStorage.setItem('ss:last', id); } catch (e) {}
   S.loading = true; render();
   try {
@@ -1254,31 +1265,87 @@ function addMockModal(mocks) {
 }
 
 /* ============ process flows ============ */
-const MERMAID_RULES = 'Mermaid rules: use "flowchart TB" for a process (steps in order, top to bottom); node ids are plain alphanumerics (A, B, S1); every node label in double quotes, e.g. A["Review request"]; decisions use braces with a quoted label, e.g. D{"Approved?"}; edge labels in quotes, e.g. A -->|"Yes"| B; group with subgraph "Name" only when the sources name actors or systems; include ONLY steps, actors and systems supported by the sources or the author text; no parentheses, semicolons or special characters outside quoted labels.';
-const SRC_RULES = 'Source rules: <scoping_notes> are authoritative; <client_documents> are supporting context. Use only what is in the sources or the author text. Never invent systems, steps, roles, volumes or commitments. If something is unclear, keep the label generic rather than guessing.';
-const stepsKey = p => (p.steps || []).map(S_).join('\u0001');
-function linearMermaid(steps) { const L = ['flowchart TB']; steps.filter(x => S_(x).trim()).forEach((t, i, a) => { L.push('S' + i + '["' + (i + 1) + '. ' + S_(t).replace(/["\n\[\]]/g, "'").slice(0, 90) + '"]'); if (i) L.push('S' + (i - 1) + ' --> S' + i); }); return L.join('\n'); }
+const SRC_RULES = 'Source rules: <scoping_notes> are authoritative; <client_documents> are supporting context. Use only what is in the sources or the author text. Never invent systems, steps, roles, volumes or commitments. If something is unclear, keep the wording generic rather than guessing.';
+const stepTxt = x => typeof x === 'string' ? x : S_(x.title) + ' ' + S_(x.description);
+function ensureProc(p) {
+  if (!Array.isArray(p.steps)) p.steps = [];
+  p.steps = p.steps.map(x => typeof x === 'string' ? { id: uid(), title: x, description: '', lane: '', type: 'step', next: null } : x);
+  p.steps.forEach(x => { if (!x.id) x.id = uid(); if (x.title == null) x.title = ''; if (x.description == null) x.description = ''; if (!x.type) x.type = 'step'; if (x.next === undefined) x.next = null; });
+  if (!Array.isArray(p.lanes) || !p.lanes.length) p.lanes = [{ id: uid(), name: 'Process' }];
+  p.steps.forEach(x => { if (!p.lanes.some(l => l.id === x.lane)) x.lane = p.lanes[0].id; });
+  return p;
+}
+function procEdges(p) {
+  const idx = new Map(p.steps.map((s, i) => [s.id, i])); const E = [];
+  p.steps.forEach((s, i) => { if (s.next === null) { if (i < p.steps.length - 1 && s.type !== 'end') E.push({ from: i, to: i + 1, label: '' }); } else s.next.forEach(n => { const j = idx.get(n.to); if (j != null && j !== i) E.push({ from: i, to: j, label: n.label || '' }); }); });
+  return E;
+}
+const PNW = 172, PNH = 64, PDH = 92, PGAP = 64, PLH = 124, PLPAD = 16;
+function wrapLines(t, max, maxLines) {
+  const words = S_(t).trim().split(/\s+/).filter(Boolean); const L = []; let cur = '';
+  words.forEach(w => { if ((cur + ' ' + w).trim().length > max && cur) { L.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }); if (cur) L.push(cur);
+  if (L.length > maxLines) { L.length = maxLines; L[maxLines - 1] = L[maxLines - 1].replace(/.{0,2}$/, '') + '…'; } return L;
+}
+const xe = t => S_(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function procSvg(p, sel) {
+  const n = p.steps.length; if (!n) return '';
+  const E = procEdges(p); const col = Array(n).fill(0);
+  for (let i = 0; i < n; i++) E.forEach(e => { if (e.to === i && e.from < i) col[i] = Math.max(col[i], col[e.from] + 1); });
+  const laneIdx = new Map(p.lanes.map((l, i) => [l.id, i])); const slot = Array(n).fill(0); const used = new Map(); const laneSlots = p.lanes.map(() => 1);
+  p.steps.forEach((s, i) => { const li = laneIdx.get(s.lane) || 0; const k = li + ':' + col[i]; const c = used.get(k) || 0; used.set(k, c + 1); slot[i] = c; laneSlots[li] = Math.max(laneSlots[li], c + 1); });
+  const laneH = laneSlots.map(c => Math.max(PLH, c * (PDH + 14) + PLPAD * 2)); const laneTop = []; let y = 0; laneH.forEach(h_ => { laneTop.push(y); y += h_; });
+  const maxCol = Math.max(...col); const HD = 130; const W = HD + 28 + (maxCol + 1) * (PNW + PGAP) - PGAP + 28, H = y;
+  const pos = p.steps.map((s, i) => { const li = laneIdx.get(s.lane) || 0; return { x: HD + 28 + col[i] * (PNW + PGAP) + PNW / 2, y: laneTop[li] + PLPAD + slot[i] * (PDH + 14) + PDH / 2, h: s.type === 'decision' ? PDH : PNH }; });
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + xe(p.title) + ' process flow" style="font-family:Montserrat,Segoe UI,Arial,sans-serif"><defs><marker id="ar' + xe(p.id) + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#32556C"/></marker></defs>';
+  p.lanes.forEach((l, i) => { o += '<rect x="0" y="' + laneTop[i] + '" width="' + W + '" height="' + laneH[i] + '" fill="' + (i % 2 ? '#F0F3F6' : '#fff') + '" stroke="#C5CFD7"/><rect x="0" y="' + laneTop[i] + '" width="' + HD + '" height="' + laneH[i] + '" fill="#13294B"/>';
+    const ls = wrapLines(l.name, 14, 4); ls.forEach((t, k) => { o += '<text x="' + HD / 2 + '" y="' + (laneTop[i] + laneH[i] / 2 + (k - (ls.length - 1) / 2) * 15 + 4) + '" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">' + xe(t) + '</text>'; }); });
+  E.forEach(e => { const A = pos[e.from], B = pos[e.to]; let d_, lx, ly;
+    if (e.from < e.to) { const sx = A.x + PNW / 2, tx = B.x - PNW / 2, mx = sx + PGAP / 2; d_ = A.y === B.y ? 'M' + sx + ' ' + A.y + ' H' + tx : 'M' + sx + ' ' + A.y + ' H' + mx + ' V' + B.y + ' H' + tx; lx = mx + 4; ly = B.y - 5; }
+    else { const yb = Math.max(A.y + A.h / 2, B.y + B.h / 2) + 12; d_ = 'M' + A.x + ' ' + (A.y + A.h / 2) + ' V' + yb + ' H' + B.x + ' V' + (B.y + B.h / 2); lx = (A.x + B.x) / 2; ly = yb - 4; }
+    o += '<path d="' + d_ + '" fill="none" stroke="#32556C" stroke-width="1.6"' + (e.from > e.to ? ' stroke-dasharray="5 4"' : '') + ' marker-end="url(#ar' + xe(p.id) + ')"/>';
+    if (e.label) o += '<text x="' + lx + '" y="' + ly + '" font-size="11" font-weight="700" fill="#32556C">' + xe(e.label) + '</text>'; });
+  p.steps.forEach((s, i) => { const P = pos[i], on = sel === s.id; const fill = on ? '#77B0CC' : '#fff';
+    o += '<g class="pstep" data-i="' + i + '" data-title="' + xe(s.title) + '" data-desc="' + xe(s.description) + '" tabindex="0" role="button" aria-label="Step ' + (i + 1) + ': ' + xe(s.title) + '" style="cursor:pointer">';
+    if (s.type === 'decision') o += '<polygon points="' + P.x + ',' + (P.y - PDH / 2) + ' ' + (P.x + PNW / 2) + ',' + P.y + ' ' + P.x + ',' + (P.y + PDH / 2) + ' ' + (P.x - PNW / 2) + ',' + P.y + '" fill="' + fill + '" stroke="#13294B" stroke-width="' + (on ? 2.5 : 1.5) + '"/>';
+    else o += '<rect x="' + (P.x - PNW / 2) + '" y="' + (P.y - PNH / 2) + '" width="' + PNW + '" height="' + PNH + '" rx="' + (s.type === 'start' || s.type === 'end' ? PNH / 2 : 8) + '" fill="' + fill + '" stroke="#13294B" stroke-width="' + (on ? 2.5 : 1.5) + '"/>';
+    const ls = wrapLines(s.title, s.type === 'decision' ? 15 : 22, s.type === 'decision' ? 3 : 3); ls.forEach((t, k) => { o += '<text x="' + P.x + '" y="' + (P.y + (k - (ls.length - 1) / 2) * 14 + 4) + '" text-anchor="middle" font-size="11.5" font-weight="600" fill="#13294B">' + xe(t) + '</text>'; });
+    o += '<circle cx="' + (P.x - PNW / 2 + (s.type === 'decision' ? 28 : 4)) + '" cy="' + (P.y - (s.type === 'decision' ? PDH / 2 - 22 : PNH / 2 - 2)) + '" r="11" fill="#13294B"/><text x="' + (P.x - PNW / 2 + (s.type === 'decision' ? 28 : 4)) + '" y="' + (P.y - (s.type === 'decision' ? PDH / 2 - 26 : PNH / 2 - 6)) + '" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">' + (i + 1) + '</text></g>'; });
+  return o + '</svg>';
+}
 async function askJsonOnce(prompt) {
   const sample = await getSample(); let last;
   for (let a = 0; a < 2; a++) { try { const out = await sample(prompt, { modelTier: 'complex', cache: false }); if (out.truncated) throw new Error('The response was cut off. Try a shorter description.'); return parseJson(out.text); } catch (e) { last = e; if (e.code === 'rate_limited' || e.code === 'not_granted') throw e; } }
   throw new Error('Could not read the response: ' + (last && last.message));
 }
-function procContext(d, p) { const s1 = d.s1; return 'Customer: ' + d.customer + '. Salesforce implementation: ' + d.impl + '\nSolution summary: ' + s1.summary + '\nCapabilities: ' + s1.capabilities + '\nIntegrations: ' + s1.integrations + '\nTerminology: ' + s1.glossary.map(g => g.term).join(', '); }
+function procContext(d) { const s1 = d.s1; return 'Customer: ' + d.customer + '. Salesforce implementation: ' + d.impl + '\nSolution summary: ' + s1.summary + '\nCapabilities: ' + s1.capabilities + '\nIntegrations: ' + s1.integrations + '\nTerminology: ' + s1.glossary.map(g => g.term).join(', '); }
+function applyProc(p, o, keepSteps) {
+  const names = A_(o.lanes).map(x => S_(typeof x === 'string' ? x : x && x.name).trim()).filter(Boolean).slice(0, 6);
+  if (names.length) p.lanes = names.map(nm => p.lanes.find(l => l.name.toLowerCase() === nm.toLowerCase()) || { id: uid(), name: nm });
+  const src = A_(o.steps); const old = p.steps;
+  const steps = keepSteps ? old.map((s, i) => ({ ...s, _o: src[i] || {} })) : src.map(x => ({ id: uid(), title: S_(x.title).trim(), description: '', lane: '', type: 'step', next: null, _o: x || {} })).filter(x => x.title);
+  steps.forEach(s => { const x = s._o; if (!keepSteps || !S_(s.description).trim()) s.description = T_(x.description) || s.description || '';
+    const ln = S_(x.lane).trim().toLowerCase(); const lane = p.lanes.find(l => l.name.toLowerCase() === ln); s.lane = lane ? lane.id : (p.lanes.find(l => l.id === s.lane) || p.lanes[0]).id;
+    const tp = S_(x.type).toLowerCase(); s.type = ['start', 'step', 'decision', 'end'].includes(tp) ? tp : (s.type || 'step'); });
+  steps.forEach((s, i) => { const nx = steps[i]._o.next; if (Array.isArray(nx)) { const arr = nx.map(z => ({ to: (steps[(parseInt(z && z.to, 10) || 0) - 1] || {}).id, label: S_(z && z.label).trim() })).filter(z => z.to && z.to !== s.id); s.next = arr; } else s.next = null; });
+  steps.forEach(s => { delete s._o; }); p.steps = steps; return ensureProc(p);
+}
 async function genProcess(d, p, mode) {
   if (S.procBusy.has(p.id)) return; S.procBusy.add(p.id); rerender();
   try {
-    const fromDesc = mode === 'description';
+    ensureProc(p); const fromDesc = mode === 'description';
     if (fromDesc && !S_(p.description).trim() && !S_(p.title).trim()) throw new Error('Describe the process first.');
-    const src = buildSources().text;
-    const prompt = `You are a Salesforce solution architect drawing a process flow for a client-facing proposal.\n${SRC_RULES}\n${MERMAID_RULES}\n${procContext(d, p)}\n\nPROCESS: ${p.title}\nAuthor description: ${p.description || '(none)'}\n${p.direction ? 'Direction: ' + p.direction + '\n' : ''}${fromDesc ? 'Write 4-10 concise steps (3-9 words each, verb first) and the diagram.' : 'The steps are fixed. Draw exactly these steps in this order, adding decision branches only when a step\'s own text states one:\n' + p.steps.map((t, i) => (i + 1) + '. ' + t).join('\n')}\n\n<sources>\n${src}\n</sources>\n\nReturn ONLY JSON: {"steps":["..."],"mermaid_lines":["flowchart TB","..."]}`;
-    const o = await askJsonOnce(prompt);
-    let code = A_(o.mermaid_lines).map(S_).join('\n'); if (!/^\s*(flowchart|graph)\b/.test(code)) code = linearMermaid(fromDesc ? A_(o.steps).map(S_) : p.steps);
-    if (fromDesc) { const st = A_(o.steps).map(S_).filter(x => x.trim()); if (st.length) p.steps = st; }
-    p.mermaid = code; p.stepsHash = stepsKey(p); onEdit(); toast(fromDesc ? 'Steps and diagram generated' : 'Diagram updated');
-  } catch (e) {
-    if (mode === 'steps' && p.steps.some(x => S_(x).trim())) { p.mermaid = linearMermaid(p.steps); p.stepsHash = stepsKey(p); onEdit(); toast('Claude was unavailable, so a simple step-by-step diagram was drawn: ' + (e.message || ''), 6000); }
-    else toast(e.message || 'Could not generate the diagram', 6000);
-  } finally { S.procBusy.delete(p.id); rerender(); }
+    const prompt = `You are a Salesforce solution architect drawing a swimlane process flow for a client-facing proposal.\n${SRC_RULES}\n${procContext(d)}\n\nPROCESS: ${p.title}\nAuthor description: ${p.description || '(none)'}\n${p.direction ? 'Direction: ' + p.direction + '\n' : ''}${fromDesc ? 'Write 4-12 steps in order.' : 'The steps are fixed. Keep exactly these titles, in this order, and return the same number of steps:\n' + p.steps.map((x, i) => (i + 1) + '. ' + x.title + (x.description ? ' (' + x.description + ')' : '')).join('\n')}
+Rules: "lanes" are the 1-5 actors or systems that perform the steps, named as in the sources (e.g. a team, a role, Salesforce, an external system). Each step has: "title" (2-6 words, verb first), "description" (1-2 plain sentences, max 40 words, what happens and who does it), "lane" (exactly one of the lane names), "type" ("start", "step", "decision" or "end"), and optional "next". Omit "next" for a plain sequence (the step flows to the following step). Use "next" only for branches, loops or jumps: [{"to": <step number, 1-based>, "label": "Yes"}]; a decision has two or more "next" entries with labels; an "end" step has "next": [].
+Return ONLY JSON: {"lanes":["..."],"steps":[{"title":"","description":"","lane":"","type":"step"}]}
+
+<sources>
+${buildSources().text}
+</sources>`;
+    const o = await askJsonOnce(prompt); if (!A_(o.steps).length) throw new Error('Claude did not return any steps.');
+    if (!fromDesc && A_(o.steps).length !== p.steps.length) throw new Error('Claude returned a different number of steps. Try again.');
+    applyProc(p, o, !fromDesc); S.selStep[p.id] = null; onEdit(); toast(fromDesc ? 'Steps and diagram generated' : 'Diagram updated');
+  } catch (e) { toast(e.message || 'Could not update the diagram', 6000); }
+  finally { S.procBusy.delete(p.id); rerender(); }
 }
 async function suggestProcesses(d) {
   const p = S.cur; if (!(p.notes || '').trim() && !S.files.some(f => f.include && f.text)) throw new Error('Add scoping notes or documents first.');
@@ -1301,7 +1368,7 @@ function addProcessModal(d) {
     try { sug = await suggestProcesses(d); S.sugCache[pid] = sug.slice(); picked = new Set(sug.map((_, i) => i)); drawSug(); if (!sug.length) sugBox.replaceChildren(h('p', { class: 'small muted' }, 'No processes are described in your sources yet. Describe one below instead.')); }
     catch (e) { sugBox.replaceChildren(h('p', { class: 'small muted' }, (e.message || 'Could not read the sources') + ' You can still describe a process below.')); }
     sBtn.disabled = false; };
-  const m = modal({ title: 'Add Process Diagram', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' },
+  modal({ title: 'Add Process Diagram', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' },
     h('div', { class: 'd-split' }, h('div', { class: 'small', style: 'font-weight:700;flex:1' }, 'Suggested From Your Notes And Documents'), sBtn = h('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh Suggestions')),
     sugBox,
     h('hr', { style: 'border:0;border-top:1px solid var(--line);width:100%' }),
@@ -1309,38 +1376,62 @@ function addProcessModal(d) {
     actions: [{ label: 'Cancel' },
       { label: 'Add Process', kind: 'dark', onClick: () => {
         const add = [];
-        sug.forEach((x, i) => { if (picked.has(i)) add.push({ id: uid(), title: x.title, description: x.description, steps: x.steps, mermaid: '', direction: '' }); });
-        if (ti.value.trim()) add.push({ id: uid(), title: ti.value.trim(), description: de.value.trim(), steps: [], mermaid: '', direction: '' });
+        sug.forEach((x, i) => { if (picked.has(i)) add.push(ensureProc({ id: uid(), title: x.title, description: x.description, steps: x.steps.slice(), direction: '' })); });
+        if (ti.value.trim()) add.push(ensureProc({ id: uid(), title: ti.value.trim(), description: de.value.trim(), steps: [], direction: '' }));
         if (!add.length) { toast('Pick a suggestion or describe a process first'); return false; }
         add.forEach(p => list.push(p)); onEdit(); rerender();
         (async () => { for (const p of add) await genProcess(d, p, p.steps.length ? 'steps' : 'description'); })();
       } }] });
   load(false);
 }
-function diagramBox(did, holder, field, emptyMsg) {
-  const code = holder[field] || '';
-  if (S.static) { const sv = S.staticSvgs && S.staticSvgs[did]; if (!sv) return null; const dv = h('div', { class: 'diag', 'data-did': did }); dv.innerHTML = sv; return dv; }
-  const box = h('div', { class: 'diag', 'data-did': did });
-  if (code.trim()) setTimeout(() => renderDiagram(box, code), 0); else box.append(h('div', { class: 'd-mockempty' }, emptyMsg || 'No diagram yet.'));
-  const ta = h('textarea', { rows: 8 }); ta.value = code;
-  return h('div', {}, box, h('details', {}, h('summary', {}, 'Edit Diagram Code (Mermaid)'), ta, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { holder[field] = ta.value; onEdit(); renderDiagram(box, ta.value); } }, 'Re-Render'))));
-}
 function processCard(d, p, i, list) {
-  const busy = S.procBusy.has(p.id); const dirty = p.mermaid && p.stepsHash !== stepsKey(p);
-  const move = (j, dir) => { const k = j + dir; if (k < 0 || k >= p.steps.length) return; [p.steps[j], p.steps[k]] = [p.steps[k], p.steps[j]]; onEdit(); rerender(); };
+  ensureProc(p); const busy = S.procBusy.has(p.id); const sel = () => p.steps.find(x => x.id === S.selStep[p.id]);
+  const dg = h('div', { class: 'd-pdiag' }); const detail = h('div', { class: 'd-pdetail' }); const tiles = h('div', {});
+  const drawDiagram = () => { dg.innerHTML = procSvg(p, S.selStep[p.id]); if (!p.steps.length) dg.replaceChildren(h('div', { class: 'd-mockempty' }, busy ? 'Claude is drawing this process…' : 'No steps yet. Add steps below, or describe the process and choose Generate From Description.'));
+    dg.querySelectorAll('.pstep').forEach(g => { const pick = () => { S.selStep[p.id] = p.steps[+g.getAttribute('data-i')].id; drawAll(); }; g.addEventListener('click', pick); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }); }); };
+  const stepIdx = s => p.steps.indexOf(s) + 1;
+  const drawDetail = () => {
+    if (S.static) { detail.textContent = 'Click a step in the diagram to see its description.'; return; }
+    const s = sel(); if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step in the diagram or in the list above to view and edit its title and description.')); return; }
+    const ti = h('input', { type: 'text', value: s.title, 'aria-label': 'Step title', oninput: e => { s.title = e.target.value; onEdit(); drawDiagram(); drawTiles(); } });
+    const de = h('textarea', { rows: 3, 'aria-label': 'Step description', placeholder: 'What happens in this step and who does it', oninput: e => { s.description = e.target.value; onEdit(); } }); de.value = s.description;
+    const lane = h('select', { 'aria-label': 'Lane', onchange: e => { s.lane = e.target.value; onEdit(); drawDiagram(); } }, p.lanes.map(l => h('option', { value: l.id, selected: l.id === s.lane }, l.name)));
+    const type = h('select', { 'aria-label': 'Step type', onchange: e => { s.type = e.target.value; onEdit(); drawDiagram(); } }, [['step', 'Step'], ['decision', 'Decision'], ['start', 'Start'], ['end', 'End']].map(([v, t]) => h('option', { value: v, selected: s.type === v }, t)));
+    const flow = h('div', {});
+    const drawFlow = () => { if (s.next === null) flow.replaceChildren(h('span', { class: 'small muted' }, 'Continues to the next step in order. '), h('button', { class: 'btn sm', onclick: () => { s.next = procEdges(p).filter(e => e.from === p.steps.indexOf(s)).map(e => ({ to: p.steps[e.to].id, label: '' })); onEdit(); drawFlow(); } }, 'Customize Flow'));
+      else flow.replaceChildren(...s.next.map((n, k) => h('div', { class: 'row', style: 'margin-bottom:6px' }, h('span', { class: 'small' }, 'Goes to'),
+        h('select', { 'aria-label': 'Goes to', onchange: e => { n.to = e.target.value; onEdit(); drawDiagram(); } }, p.steps.filter(x => x !== s).map(x => h('option', { value: x.id, selected: x.id === n.to }, stepIdx(x) + '. ' + x.title))),
+        h('input', { type: 'text', class: 'd-dir', style: 'width:120px', placeholder: 'Label (e.g. Yes)', value: n.label || '', 'aria-label': 'Branch label', oninput: e => { n.label = e.target.value; onEdit(); drawDiagram(); } }),
+        h('button', { class: 'x', 'aria-label': 'Remove branch', onclick: () => { s.next.splice(k, 1); onEdit(); drawFlow(); drawDiagram(); } }, '×'))),
+        h('button', { class: 'btn sm', onclick: () => { const other = p.steps.find(x => x !== s && !s.next.some(n => n.to === x.id)); if (!other) return; s.next.push({ to: other.id, label: '' }); onEdit(); drawFlow(); drawDiagram(); } }, '+ Add Branch'),
+        h('button', { class: 'btn sm', onclick: () => { s.next = null; onEdit(); drawFlow(); drawDiagram(); } }, 'Back To In Order')); };
+    drawFlow();
+    detail.replaceChildren(h('div', { class: 'd-stephd' }, 'Step ' + stepIdx(s)), h('label', { class: 'small', style: 'font-weight:700' }, 'Step Title'), ti, h('label', { class: 'small', style: 'font-weight:700' }, 'Description'), de,
+      h('div', { class: 'row' }, h('div', {}, h('label', { class: 'small', style: 'font-weight:700;display:block' }, 'Lane'), lane), h('div', {}, h('label', { class: 'small', style: 'font-weight:700;display:block' }, 'Type'), type)),
+      h('label', { class: 'small', style: 'font-weight:700' }, 'Flow'), flow);
+  };
+  const move = (j, dir) => { const k = j + dir; if (k < 0 || k >= p.steps.length) return; [p.steps[j], p.steps[k]] = [p.steps[k], p.steps[j]]; onEdit(); drawAll(); };
+  const drawTiles = () => {
+    if (S.static) { tiles.replaceChildren(); return; }
+    tiles.replaceChildren(h('div', { class: 'd-stephd' }, 'Process Steps'),
+      h('div', { class: 'd-steps' }, p.steps.map((s, j) => h('div', { class: 'd-step' + (S.selStep[p.id] === s.id ? ' on' : ''), onclick: () => { S.selStep[p.id] = s.id; drawAll(); } }, h('span', { class: 'n' }, j + 1), h('div', { class: 'tx' }, s.title || 'Untitled step'),
+        h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: e => { e.stopPropagation(); move(j, -1); } }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: e => { e.stopPropagation(); move(j, 1); } }, '›'),
+          h('button', { class: 'x', 'aria-label': 'Remove step', onclick: e => { e.stopPropagation(); p.steps.forEach(x => { if (x.next) x.next = x.next.filter(n => n.to !== s.id); }); p.steps.splice(j, 1); if (S.selStep[p.id] === s.id) S.selStep[p.id] = null; onEdit(); drawAll(); } }, '×'))))));
+  };
+  const drawAll = () => { drawTiles(); drawDiagram(); drawDetail(); };
+  drawAll();
+  const laneBar = S.static ? null : h('div', { class: 'd-lanes' }, h('span', { class: 'd-stephd', style: 'margin:0' }, 'Lanes'), ...p.lanes.map((l, k) => h('span', { class: 'd-lane' }, ed(l, 'name', { single: true, ph: 'Lane' }), p.lanes.length > 1 ? h('button', { class: 'x', 'aria-label': 'Remove lane', onclick: () => { p.lanes.splice(k, 1); ensureProc(p); onEdit(); rerender(); } }, '×') : null)),
+    h('button', { class: 'btn sm', onclick: () => { p.lanes.push({ id: uid(), name: 'New lane' }); onEdit(); rerender(); } }, '+ Add Lane'));
   return h('div', { class: 'd-card d-proc' },
     h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(p, 'title', { single: true, ph: 'Process name' })), delBtn(() => { list.splice(i, 1); onEdit(); rerender(); }, 'Remove process')),
     h('div', { class: 'd-why' }, ed(p, 'description', { ph: 'Describe the process in your own words' })),
-    (S.static && !p.steps.length) ? null : h('div', { class: 'd-stephd' }, 'Process Steps'),
-    p.steps.length || !S.static ? h('div', { class: 'd-steps' }, p.steps.map((t, j) => h('div', { class: 'd-step' }, h('span', { class: 'n' }, j + 1), h('div', { class: 'tx' }, ed(p.steps, j, { single: true, ph: 'Step' })),
-      S.static ? null : h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: () => move(j, -1) }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: () => move(j, 1) }, '›'), delBtn(() => { p.steps.splice(j, 1); onEdit(); rerender(); }, 'Remove step'))))) : null,
+    laneBar, tiles,
     ui(h('div', { class: 'd-mockctl' },
-      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { p.steps.push(''); onEdit(); rerender(); } }, '+ Add Step'),
-        h('button', { class: 'btn sm' + (dirty || !p.mermaid ? ' dark' : ''), disabled: busy || !p.steps.some(x => S_(x).trim()), onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Update Diagram From Steps'),
-        h('button', { class: 'btn sm', disabled: busy, onclick: () => genProcess(d, p, 'description') }, 'Generate From Description'),
-        dirty ? h('span', { class: 'small', style: 'color:var(--orange);font-weight:700;align-self:center' }, 'Steps changed. Update the diagram.') : null),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { const s = { id: uid(), title: 'New step', description: '', lane: p.lanes[0].id, type: 'step', next: null }; p.steps.push(s); S.selStep[p.id] = s.id; onEdit(); drawAll(); } }, '+ Add Step'),
+        h('button', { class: 'btn sm dark', disabled: busy || !p.steps.length, onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Update Diagram From Steps'),
+        h('button', { class: 'btn sm', disabled: busy, onclick: () => genProcess(d, p, 'description') }, 'Generate From Description')),
       h('input', { type: 'text', class: 'd-dir', placeholder: 'Optional direction for Claude (e.g. show the approval loop, split by actor)', value: p.direction || '', 'aria-label': 'Direction for Claude', onchange: e => { p.direction = e.target.value; onEdit(); } }))),
-    diagramBox('p-' + p.id, p, 'mermaid', busy ? 'Claude is drawing this process…' : 'No diagram yet. Add steps, then choose Update Diagram From Steps, or describe the process and choose Generate From Description.'));
+    h('div', { class: 'd-pwrap' }, dg), detail);
 }
 function buildDoc(d) {
   const s1 = d.s1, s2 = d.s2, s3 = d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
@@ -1411,29 +1502,17 @@ function buildDoc(d) {
   return h('article', { class: 'doc', id: 'doc' }, kids);
 }
 async function downloadHtml(d) {
-  const svgs = {}; document.querySelectorAll('#doc .diag[data-did]').forEach(b => { const sv = b.querySelector('svg'); if (sv) svgs[b.getAttribute('data-did')] = sv.outerHTML; });
-  S.static = true; S.staticSvgs = svgs; let html;
-  try { html = buildDoc(d).outerHTML; } finally { S.static = false; S.staticSvgs = {}; }
+  S.static = true; let html;
+  try { html = buildDoc(d).outerHTML; } finally { S.static = false; }
   const css = $('#doc-css').textContent; const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const page = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(d.title || d.customer) + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><style>body{margin:0;background:#fff}.doc{border:0;border-radius:0}' + css + '</style></head><body>' + html + '<script>(function(){function f(){document.querySelectorAll(".d-mockwrap").forEach(function(w){var k=Math.min(1,w.clientWidth/' + MOCK_W + ');var i=w.firstElementChild;if(i){i.style.transform="scale("+k+")";w.style.height=Math.round(' + MOCK_H + '*k)+"px"}})}addEventListener("load",f);addEventListener("resize",f)})()<\/script></body></html>';
+  const page = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(d.title || d.customer) + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><style>body{margin:0;background:#fff}.doc{border:0;border-radius:0}' + css + '</style></head><body>' + html + '<script>(function(){function f(){document.querySelectorAll(".d-mockwrap").forEach(function(w){var k=Math.min(1,w.clientWidth/' + MOCK_W + ');var i=w.firstElementChild;if(i){i.style.transform="scale("+k+")";w.style.height=Math.round(' + MOCK_H + '*k)+"px"}})}addEventListener("load",f);addEventListener("resize",f);document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest(".pstep");if(!g)return;var c=g.closest(".d-proc");var p=c.querySelector(".d-pdetail");p.innerHTML="";var h=document.createElement("b");h.textContent=g.getAttribute("data-title");var t=document.createElement("p");t.textContent=g.getAttribute("data-desc")||"No description.";p.appendChild(h);p.appendChild(t);c.querySelectorAll(".pstep rect,.pstep polygon").forEach(function(r){r.setAttribute("fill","#fff")});var sh=g.querySelector("rect,polygon");if(sh)sh.setAttribute("fill","#77B0CC")})})()<\/script></body></html>';
   await saveDownload((d.customer || 'proposal').replace(/[^\w-]+/g, '_') + '-scoping.html', page, 'text/html');
-}
-async function renderDiagram(box, code) {
-  box.textContent = 'Rendering diagram…';
-  try {
-    await loadScript('https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js');
-    if (!S.mInit) { mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: 'Montserrat, sans-serif', themeVariables: { primaryColor: '#F0F3F6', primaryBorderColor: '#13294B', primaryTextColor: '#13294B', lineColor: '#32556C', secondaryColor: '#C5CFD7', tertiaryColor: '#ffffff', clusterBkg: '#ffffff', clusterBorder: '#77B0CC' } }); S.mInit = true; }
-    const id = 'mmd' + (++S.mid); const { svg } = await mermaid.render(id, code); box.innerHTML = svg;
-  } catch (e) {
-    document.querySelectorAll('[id^=dmmd]').forEach(n => n.remove());
-    box.replaceChildren(h('div', { class: 'diag-err' }, 'The diagram could not be rendered. Open "Edit diagram code" below, fix it and re-render, or use the description. ' + (e && e.message ? '(' + String(e.message).slice(0, 120) + ')' : '')));
-  }
 }
 /* gaps, conflicts, risks */
 function collectGaps(d) {
   const out = []; const add = (loc, t) => { const re = /\[GAP:\s*([^\]]*)\]/g; let m; while ((m = re.exec(S_(t)))) out.push({ loc, q: m[1].trim() }); };
   if (d.s1) { const s = d.s1; add('Solution Design · Summary', s.summary); add('Solution Design · Capabilities', s.capabilities); add('Solution Design · Data model', s.data_model); add('Solution Design · Integrations', s.integrations);
-    s.data_flows.forEach(f => add('Solution Design · Data flows', f.mechanism + ' ' + f.data)); s.design_points.forEach(x => add('Solution Design · Design points', x.point + ' ' + x.rationale)); add('Solution Design · Architecture', s.architecture.description); (s.processes || []).forEach(p => add('Process · ' + p.title, p.description + ' ' + p.steps.join(' '))); }
+    s.data_flows.forEach(f => add('Solution Design · Data flows', f.mechanism + ' ' + f.data)); s.design_points.forEach(x => add('Solution Design · Design points', x.point + ' ' + x.rationale)); add('Solution Design · Architecture', s.architecture.description); (s.processes || []).forEach(p => add('Process · ' + p.title, p.description + ' ' + p.steps.map(stepTxt).join(' '))); }
   if (d.s2) d.s2.pillars.forEach(p => { add('Pillar ' + p.n + ' · ' + p.title, p.description); p.tiles.forEach(t => add('Pillar ' + p.n + ' · ' + p.title, t)); p.gaps.forEach(g => add('Pillar ' + p.n + ' · ' + p.title, g)); });
   if (d.s3) { d.s3.assumptions.forEach(c => c.items.forEach(i => add('Assumptions · ' + c.category, i.text))); d.s3.out_of_scope.forEach(i => add('Out of scope', i.text)); }
   if (d.s4) d.s4.extra_gaps.forEach(g => { if (g.question.trim()) out.push({ loc: (g.section || 'Review') + ' · not yet marked in text', q: g.question.replace(/^\[GAP:\s*|\]$/g, '').trim() }); });
@@ -1460,7 +1539,7 @@ function sectionMd(d, key) {
   if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', ...(s.key_facts || []).map(f => '- **' + f.value + '** ' + f.label), ...((s.key_facts || []).length ? [''] : []), '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
     if (s.data_flows.length) { L.push(''); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }
     L.push('', '### Key design points'); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`));
-    (s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); p.steps.forEach((t, i) => L.push((i + 1) + '. ' + t)); if (p.mermaid) L.push('', '```mermaid', p.mermaid, '```'); }); L.push('', '### Mock ups'); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push(''); }
+    (s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); ensureProc(p); p.steps.forEach((t, i) => L.push((i + 1) + '. **' + t.title + '**' + (t.description ? ': ' + t.description : ''))); }); L.push('', '### Mock ups'); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push(''); }
   if (key === 's2' && d.s2) { L.push('## Section 2: Engagement Pillars', ''); d.s2.pillars.forEach(p => { L.push(`### ${p.n}. ${p.title}`, p.description, ''); p.tiles.forEach(t => L.push('- ' + t)); p.gaps.forEach(g => L.push('- ' + g)); L.push(''); }); }
   if (key === 's3' && d.s3) { L.push('## Section 3: Assumptions and Out of Scope', '', '### Assumptions'); d.s3.assumptions.forEach(c => { L.push('', '#### ' + c.category); c.items.forEach(i => L.push('- ' + (i.proposed ? '[PROPOSED] ' : '') + i.text)); });
     L.push('', '### Out of scope'); d.s3.out_of_scope.forEach(i => L.push('- ' + (i.confirm ? '[CONFIRM] ' : '') + i.text)); L.push(''); }
