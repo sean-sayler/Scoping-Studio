@@ -1239,8 +1239,33 @@ function insertSub(d, u, parent, afterSub) {
   else if (afterSub) { arr.pop(); const at = arr.findIndex(x => 'u' + x.id === afterSub); arr.splice(at < 0 ? arr.length : at + 1, 0, u); }
   return 'd-sub-u' + u.id;
 }
+const CARD_F = { cap: 'capabilities', dm: 'data_model', int: 'integrations' };
+function ensureTop(d, k) {
+  if (k === 's1' && !d.s1) d.s1 = { glossary: [], summary: '', key_facts: [], capabilities: '', data_model: '', integrations: '', data_flows: [], design_points: [], mockups: [], processes: [] };
+  if (k === 's2' && !d.s2) d.s2 = { pillars: [] };
+  if ((k === 'sa' || k === 'so') && !d.s3) d.s3 = { assumptions: [], out_of_scope: [], labels: {} };
+}
+function hasContent(d, k) {
+  const s1 = d.s1, s3 = d.s3;
+  if (k === 's1') return !!s1; if (k === 's2') return !!(d.s2 && d.s2.pillars.length); if (k === 'sa') return !!(s3 && s3.assumptions.length); if (k === 'so') return !!(s3 && s3.out_of_scope.length);
+  if (!s1) return false; if (CARD_F[k]) return !!S_(s1[CARD_F[k]]).trim();
+  return k === 'flows' ? s1.data_flows.length > 0 : k === 'flow' ? (s1.processes || []).length > 0 : k === 'dp' ? s1.design_points.length > 0 : (s1.mockups || []).length > 0;
+}
+function blankOf(d, k) {
+  ensureTop(d, k); const s1 = d.s1;
+  if (k === 's1') { ['capabilities', 'data_model', 'integrations'].forEach(f => s1[f] = ''); s1.data_flows = []; s1.design_points = []; s1.mockups = []; s1.processes = []; d.subs = (d.subs || []).filter(u => u.parent !== 's1'); s1.order = null; }
+  else if (k === 's2') { d.s2.pillars = []; }
+  else if (k === 'sa') d.s3.assumptions = []; else if (k === 'so') d.s3.out_of_scope = [];
+  else if (CARD_F[k]) s1[CARD_F[k]] = ''; else if (k === 'flows') s1.data_flows = []; else if (k === 'flow') s1.processes = []; else if (k === 'dp') s1.design_points = []; else if (k === 'mock') s1.mockups = [];
+  if (k === 's2' || k === 'sa' || k === 'so') d.subs = (d.subs || []).filter(u => u.parent !== k);
+}
+function missingStd(d, includeSubs) {
+  const out = TOPKEYS.filter(k => !(topData(d, k) && !hid(d, k)));
+  const s1ok = d.s1 && !hid(d, 's1'); const subs = includeSubs && s1ok ? [...Object.keys(CARD_F), ...SUBS].filter(k => hid(d, k)) : [];
+  return [...out, ...subs];
+}
 function addMenu(d, afterKey, parent, afterSub) {
-  const hiddenTop = parent ? [] : TOPKEYS.filter(k => topData(d, k) && hid(d, k)); const hiddenSub = d.s1 && !hid(d, 's1') && (!parent || parent === 's1') ? SUBS.filter(k => hid(d, k)) : [];
+  const std = parent ? [] : missingStd(d, true); const stdName = k => TOPKEYS.includes(k) ? topLabel(d, k) : labTxt(d, 'h_' + k, HIDEABLE.find(x => x[0] === k)[1]);
   let m; const go = fn => () => { m.close(); fn(); };
   const opt = (t, sub, fn) => h('button', { class: 'choice', onclick: go(fn) }, h('b', {}, t), sub ? h('span', { class: 'small muted' }, sub) : null);
   const par = parent || afterKey; const after = parent ? afterSub : null; const items = [];
@@ -1252,8 +1277,10 @@ function addMenu(d, afterKey, parent, afterSub) {
     opt('New sub-section with Claude', parent ? 'Describe it in a chat; it is added inside this section' : 'Add a sub-section inside this section, written in a chat with Claude', () => sectionChat(d, null, afterKey, { parent: par, afterSub: after })),
     opt('Blank sub-section', parent ? 'Add an empty sub-section inside this section' : 'Add an empty sub-section inside this section', () => { const u = { id: uid(), title: 'New Sub-section', body: '' }; afterMove(insertSub(d, u, par, after)); }));
   m = modal({ title: parent ? 'Add A Sub-section' : 'Add A Section', body: h('div', { style: 'display:grid;gap:8px;margin-top:8px' }, ...items,
-    ...hiddenTop.map(k => opt('Restore: ' + topLabel(d, k), 'Bring back the section you deleted', () => { setHide(d, k, false); })),
-    ...hiddenSub.map(k => opt('Restore: ' + labTxt(d, 'h_' + k, HIDEABLE.find(x => x[0] === k)[1]), 'Bring back the part of Solution Design you deleted', () => setHide(d, k, false)))), actions: [{ label: 'Cancel' }] });
+    ...(std.length ? [h('div', { class: 'small muted', style: 'margin-top:6px;font-weight:700;letter-spacing:.06em;text-transform:uppercase' }, 'Standard sections')] : []),
+    ...std.flatMap(k => { const had = hasContent(d, k) && (hid(d, k) || !topData(d, k)); const show = () => { ensureTop(d, k); setHide(d, k, false); };
+      return had ? [opt('Restore: ' + stdName(k), 'Bring it back with the content you had', show), opt('Add blank: ' + stdName(k), 'Start again from the empty template', () => { blankOf(d, k); setHide(d, k, false); })]
+        : [opt('Add: ' + stdName(k), 'Add it with its standard layout, ready to fill in', () => { blankOf(d, k); setHide(d, k, false); })]; })), actions: [{ label: 'Cancel' }] });
 }
 function subCluster(d, u) {
   const key = 'u' + u.id, par = u.parent; const sib = (d.subs || []).filter(x => x.parent === par);
@@ -1811,9 +1838,10 @@ function buildDoc(d) {
   const s3 = d.s3; const L3 = s3 ? (s3.labels || (s3.labels = {})) : {}; const lb = (k, dflt) => { if (L3[k] == null) L3[k] = dflt; return ed(L3, k, { single: true, ph: dflt }); };
   if (sa) {
     secs.sa = (h('section', { class: 'd-band d-sec alt', id: 'd-sa' }, h2row('Assumptions', 'sa', d, lb('ass', 'Assumptions')),
-      h('div', { class: 'd-grid2' }, s3.assumptions.map(c => h('div', { class: 'd-card' }, h('h4', {}, ed(c, 'category', { single: true, ph: 'Category' })),
+      h('div', { class: 'd-grid2' }, s3.assumptions.map((c, ci) => h('div', { class: 'd-card' }, h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(c, 'category', { single: true, ph: 'Category' })), delBtn(() => { s3.assumptions.splice(ci, 1); onEdit(); rerender(); }, 'Remove category')),
         c.items.map((it, i) => h('div', { class: 'd-li' }, flagChip(it, 'proposed', 'PROPOSED'), ed(it, 'text'), delBtn(() => { c.items.splice(i, 1); onEdit(); rerender(); }, 'Remove assumption'))),
-        ui(h('button', { class: 'btn sm', onclick: () => { c.items.push({ text: '', proposed: false }); onEdit(); rerender(); } }, '+ Add'))))), ...subsFor(d, 'sa')));
+        ui(h('button', { class: 'btn sm', onclick: () => { c.items.push({ text: '', proposed: false }); onEdit(); rerender(); } }, '+ Add'))))),
+      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s3.assumptions.push({ category: 'New Category', items: [] }); onEdit(); rerender(); } }, '+ Add Category'))), ...subsFor(d, 'sa')));
   }
   if (so) {
     secs.so = (h('section', { class: 'd-band d-sec', id: 'd-so' }, h2row('Out of Scope', 'so', d, lb('oos', 'Out of Scope')),
