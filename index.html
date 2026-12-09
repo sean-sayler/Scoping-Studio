@@ -1112,11 +1112,11 @@ function buildDoc(d) {
   const flowSec = (s1 && !(S.static && !S.staticSvg)) ? (() => {
     const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s1.architecture.mermaid;
     if (S.static) box.innerHTML = S.staticSvg; else setTimeout(() => renderDiagram(box, s1.architecture.mermaid), 0);
-    return h('section', { class: 'd-band d-sec alt', id: 'd-flow' }, h2row('Architecture and Process Flow', 's1', d), h('figure', { class: 'd-routebox' }, box,
+    return h('section', { class: 'd-band d-sec alt', id: 'd-flow' }, h2row('Process Flows', 's1', d), h('figure', { class: 'd-routebox' }, box,
       h('figcaption', { class: 'cap' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' })),
       ui(h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s1.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render'))))));
   })() : null;
-  const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (flowSec) toc.push(['d-flow', 'Process Flow']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
+  const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (flowSec) toc.push(['d-flow', 'Process Flows']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
   if (s1) {
     const facts = s1.key_facts || (s1.key_facts = []);
