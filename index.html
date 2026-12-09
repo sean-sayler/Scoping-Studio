@@ -1451,7 +1451,7 @@ function expandProc(p) {
 function processCard(d, p, i, list) {
   ensureProc(p); const busy = S.procBusy.has(p.id); const sel = () => p.steps.find(x => x.id === S.selStep[p.id]);
   const dg = h('div', { class: 'd-pdiag' }); const detail = h('div', { class: 'd-pdetail' }); const tiles = h('div', {});
-  const drawDiagram = () => { dg.innerHTML = procSvg(p, S.selStep[p.id]); if (!p.steps.length) dg.replaceChildren(h('div', { class: 'd-mockempty' }, busy ? 'Claude is drawing this process…' : 'No steps yet. Add steps below, or describe the process and choose Generate From Description.'));
+  const drawDiagram = () => { dg.innerHTML = procSvg(p, S.selStep[p.id]); if (!p.steps.length) dg.replaceChildren(h('div', { class: 'd-mockempty' }, busy ? 'Claude is drawing this process…' : 'No steps yet. Add steps below, then choose Update Diagram From Steps.'));
     dg.querySelectorAll('.pstep').forEach(g => { const pick = () => { const id = p.steps[+g.getAttribute('data-i')].id; S.selStep[p.id] = S.selStep[p.id] === id ? null : id; drawAll(); }; g.addEventListener('click', pick); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }); }); };
   const stepIdx = s => p.steps.indexOf(s) + 1;
   const drawDetail = () => {
@@ -1492,9 +1492,7 @@ function processCard(d, p, i, list) {
     laneBar, tiles,
     ui(h('div', { class: 'd-mockctl' },
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { const s = { id: uid(), title: 'New step', description: '', lane: p.lanes[0].id, type: 'step', next: null }; p.steps.push(s); S.selStep[p.id] = s.id; onEdit(); drawAll(); } }, '+ Add Step'),
-        h('button', { class: 'btn sm dark', disabled: busy || !p.steps.length, onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Update Diagram From Steps'),
-        h('button', { class: 'btn sm', disabled: busy, onclick: () => genProcess(d, p, 'description') }, 'Generate From Description')),
-      h('input', { type: 'text', class: 'd-dir', placeholder: 'Optional direction for Claude (e.g. show the approval loop, split by actor)', value: p.direction || '', 'aria-label': 'Direction for Claude', onchange: e => { p.direction = e.target.value; onEdit(); } }))),
+        h('button', { class: 'btn sm dark', disabled: busy || !p.steps.length, onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Update Diagram From Steps')))),
     h('div', { class: 'd-pwrap' }, S.static || !p.steps.length ? null : h('button', { class: 'btn sm d-expand', onclick: () => expandProc(p) }, 'Expand'), dg), detail);
 }
 function buildDoc(d) {
