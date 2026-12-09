@@ -1853,8 +1853,8 @@ function resolveGap(d, g, answer) {
 }
 function gapRow(d, g) {
   const row = h('div', { class: 'gi' }); const show = () => {
-    row.replaceChildren(h('div', { class: 'loc' }, g.loc), g.q, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
-      h('button', { class: 'btn sm', onclick: form }, 'Answer'), h('button', { class: 'btn sm', title: 'Remove this question and its [GAP] marker from the document', onclick: () => resolveGap(d, g, '') }, 'Delete')));
+    row.replaceChildren(h('div', { class: 'd-split' }, h('div', { style: 'flex:1' }, h('div', { class: 'loc' }, g.loc), g.q), h('button', { class: 'x', title: 'Delete this question and its [GAP] marker from the document', 'aria-label': 'Delete question', onclick: () => resolveGap(d, g, '') }, '×')),
+      h('div', { class: 'row', style: 'margin-top:6px;gap:6px' }, h('button', { class: 'btn sm', onclick: form }, 'Answer')));
   };
   const form = () => {
     const ta = h('textarea', { rows: 2, placeholder: 'Your answer. It replaces the [GAP] marker in the document and is kept under Answered Questions.' });
