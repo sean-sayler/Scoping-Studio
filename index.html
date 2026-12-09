@@ -1149,8 +1149,7 @@ function buildDoc(d) {
           h('div', { class: 'hd' }, h('div', { class: 'd-num' }, p.n),
             h('div', {}, h('div', { class: 'd-pt' }, ed(p, 'title', { single: true, ph: 'Pillar title' })), h('div', { class: 'd-pd' }, ed(p, 'description', { ph: 'Description' })),
               p.gaps.length ? h('div', { class: 'd-pg' }, p.gaps.map((g, gi) => ed(p.gaps, gi, { single: true }))) : null,
-              S.static ? null : h('div', { class: 'd-trace' }, p.traces_to ? 'Traces to: ' + p.traces_to : null, h('span', { class: 'wc' + (ok ? '' : ' bad'), title: 'Target 30–50 words' }, dw + ' words'),
-                h('button', { class: 'x', onclick: () => { ps.splice(i, 1); renum(); onEdit(); rerender(); } }, 'Remove Pillar')))),
+              S.static ? null : h('div', { class: 'd-trace' }, h('button', { class: 'x', onclick: () => { ps.splice(i, 1); renum(); onEdit(); rerender(); } }, 'Remove Pillar')))),
           ui(h('div', { class: 'd-tgbar' }, h('button', { class: 'tg', 'aria-expanded': String(open), onclick: () => { open ? S.openP.delete(i) : S.openP.add(i); rerender(); } }, (open ? '▾ ' : '▸ ') + 'Capabilities (' + p.tiles.length + ')'))),
           open ? h('div', { class: 'd-tiles' }, p.tiles.map((t, ti) => h('div', { class: 'd-tile' + (!S.static && (wc(t) < 2 || wc(t) > 6) ? ' bad' : '') }, ed(p.tiles, ti, { single: true, ph: 'Tile' }), delBtn(() => { p.tiles.splice(ti, 1); onEdit(); rerender(); }, 'Remove tile'))),
             ui(h('button', { class: 'btn sm', onclick: () => { p.tiles.push(''); onEdit(); rerender(); } }, '+ Add Tile'))) : null);
