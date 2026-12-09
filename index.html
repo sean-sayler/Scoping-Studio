@@ -1156,7 +1156,7 @@ function draftView() {
     h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
   const parts = [h('div', { class: 'small muted', style: 'margin-bottom:10px' }, (d.mode === 'outline' ? 'Outline' : 'Full draft') + ' · generated ' + ago(d.generatedAt) + ' · ' + d.customer + ' · click any text to edit' + (d.docs && d.docs.length ? ' · ' + d.docs.length + ' document(s) used' : '')), tb];
   if (S.reviseOpen) parts.push(reviseCard(busy));
-  if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Condensed to fit: ' + d.trimmed.join(', ') + '. Remove less relevant documents on the Inputs tab for fuller coverage.'));
+  if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Some uploaded documents were shortened so everything fit in one pass, so details from them may be missing: ' + d.trimmed.join(', ') + '. To get fuller coverage of the important ones, remove the less relevant documents on the Inputs tab and regenerate.'));
   if (d.qaStale) parts.push(h('div', { class: 'banner warn' }, 'Sections changed since the review ran. Re-run the review (Revise → Review) so gaps, conflicts and risks are current. Pillars and Out of Scope should also be checked against any changed Solution Design.'));
   parts.push(genStrip());
   if (d.s1 || d.s2 || d.s3) parts.push(buildDoc(d)); if (d.s4 || d.s3) parts.push(h('div', { id: 'wrapup' }, wrapup(d)));
@@ -1283,7 +1283,7 @@ function ensureProc(p) {
 function procEdges(p) {
   const idx = new Map(p.steps.map((s, i) => [s.id, i])); const E = [];
   p.steps.forEach((s, i) => { if (s.next === null) { if (i < p.steps.length - 1 && s.type !== 'end') E.push({ from: i, to: i + 1, label: '' }); } else s.next.forEach(n => { const j = idx.get(n.to); if (j != null && j !== i) E.push({ from: i, to: j, label: n.label || '' }); }); });
-  return E;
+  const seen = new Set(); return E.filter(e => { const k = e.from + '>' + e.to; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 const PNH = 60, PDH = 88, PLH = 120, PLPAD = 14, LANE_COL = ['#13294B', '#568CA8', '#32556C', '#77B0CC', '#8FA3B5', '#C5CFD7'];
 function wrapLines(t, max, maxLines) {
@@ -1300,25 +1300,27 @@ function roundPath(pts, rm) {
 }
 // Orthogonal router: shortest path on a grid of channels that avoids every box, penalises bends, overlaps and crossings.
 function routeProc(E, pos, NW, W, H, HD, GAP) {
-  const R = pos.map(P => ({ l: P.x - NW / 2, r: P.x + NW / 2, t: P.y - P.h / 2, b: P.y + P.h / 2, cx: P.x, cy: P.y }));
+  const R = pos.map(P => ({ l: P.x - NW / 2, r: P.x + NW / 2, t: P.y - P.h / 2, b: P.y + P.h / 2, cx: P.x, cy: P.y, dec: P.h > 70, hw: NW / 2, hh: P.h / 2 }));
+  const portsOf = q => { const o = []; [['R', 0], ['L', 0], ['B', 0], ['T', 0]].forEach(([side]) => (side === 'R' || side === 'L' ? [0, -16, 16] : [0, -30, 30]).forEach(off => { const ex = q.dec ? 1 - Math.abs(off) / (side === 'R' || side === 'L' ? q.hh : q.hw) : 1; const x = side === 'R' ? q.cx + q.hw * ex : side === 'L' ? q.cx - q.hw * ex : q.cx + off; const y = side === 'B' ? q.cy + q.hh * ex : side === 'T' ? q.cy - q.hh * ex : q.cy + off; o.push({ side, k: side + off, x, y, out: { R: 0, L: 1, B: 2, T: 3 }[side], idx: Math.abs(off) ? 1 : 0 }); })); return o; };
   const rd = v => Math.round(v * 2) / 2, xs = new Set([rd(HD + 8), rd(W - 8)]), ys = new Set([6, rd(H - 6)]);
-  R.forEach(q => { [q.l, q.r, q.cx].forEach(v => xs.add(rd(v))); [q.t, q.b, q.cy].forEach(v => ys.add(rd(v)));
+  R.forEach(q => { [q.l, q.r, q.cx].forEach(v => xs.add(rd(v))); [q.t, q.b, q.cy].forEach(v => ys.add(rd(v))); portsOf(q).forEach(p => { xs.add(rd(p.x)); ys.add(rd(p.y)); });
     for (let k = 1; k <= Math.max(2, Math.floor(GAP / 11)); k++) { const st = GAP / (Math.max(2, Math.floor(GAP / 11)) + 1), a = q.r + st * k, b = q.l - st * k; if (a <= W - 8) xs.add(rd(a)); if (b >= HD + 8) xs.add(rd(b)); }
     [q.t - 8, q.t - 18, q.b + 8, q.b + 18].forEach(v => { if (v >= 6 && v <= H - 6) ys.add(rd(v)); }); });
+  for (let v = 12; v < H - 6; v += 9) ys.add(v);
   const X = [...xs].sort((a, b) => a - b), Y = [...ys].sort((a, b) => a - b), nx = X.length, ny = Y.length, ixOf = new Map(X.map((v, i) => [v, i])), iyOf = new Map(Y.map((v, i) => [v, i]));
   const vert = (ix, iy) => iy * nx + ix, blocked = new Uint8Array(nx * ny);
-  for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) if (R.some(q => X[ix] >= q.l - .01 && X[ix] <= q.r + .01 && Y[iy] >= q.t - .01 && Y[iy] <= q.b + .01)) blocked[vert(ix, iy)] = 1;
+  for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) if (R.some(q => q.dec ? Math.abs(X[ix] - q.cx) / q.hw + Math.abs(Y[iy] - q.cy) / q.hh <= 1.001 : X[ix] >= q.l - .01 && X[ix] <= q.r + .01 && Y[iy] >= q.t - .01 && Y[iy] <= q.b + .01)) blocked[vert(ix, iy)] = 1;
   const NS = nx * ny * 4, usedH = new Set(), usedV = new Set(), flH = new Uint8Array(nx * ny), flV = new Uint8Array(nx * ny), portUse = new Map(), DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const pd = (q, p) => p === 'R' ? { x: q.r, y: q.cy, out: 0 } : p === 'L' ? { x: q.l, y: q.cy, out: 1 } : p === 'B' ? { x: q.cx, y: q.b, out: 2 } : { x: q.cx, y: q.t, out: 3 };
-  const pv = (q, p) => { const d = pd(q, p); return vert(ixOf.get(rd(d.x)), iyOf.get(rd(d.y))); };
+  const expand = (q, list) => { const o = []; list.forEach(([side, pen]) => portsOf(q).filter(p => p.side === side).forEach(p => o.push({ k: p.k, x: p.x, y: p.y, out: p.out, pen: pen + p.idx * 3, v: vert(ixOf.get(rd(p.x)), iyOf.get(rd(p.y))) }))); return o; };
   function heap() { const a = []; return { get size() { return a.length; }, push(c, s) { a.push([c, s]); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } },
     pop() { const top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; } }; }
   function find(e, strict) {
     const A = R[e.from], B = R[e.to], fwd = B.cx > A.cx + 1;
     const sp = fwd ? [['R', 0], ['B', 10], ['T', 10]] : [['B', 0], ['T', 6], ['R', 14]], tp = fwd ? [['L', 0], ['T', 10], ['B', 10]] : [['B', 0], ['T', 6], ['L', 14]];
     const dist = new Float64Array(NS).fill(Infinity), par = new Int32Array(NS).fill(-1), hp = heap(), exempt = new Set(), tg = new Map();
-    sp.forEach(([p, pen]) => { const v = pv(A, p), s = v * 4 + pd(A, p).out, pu = portUse.get(e.from + 'p' + p) || 0; if (strict && pu) return; const c = pen + pu * 160; exempt.add(v); if (c < dist[s]) { dist[s] = c; hp.push(c, s); } });
-    tp.forEach(([p, pen]) => { const v = pv(B, p), pu = portUse.get(e.to + 'p' + p) || 0; if (strict && pu) return; exempt.add(v); tg.set(v, { p, pen: pen + pu * 160, dir: pd(B, p).out ^ 1 }); });
+    const SP = expand(A, sp), TP = expand(B, tp);
+    SP.forEach(o => { const pu = portUse.get(e.from + 'p' + o.k) || 0; if (strict && pu) return; const c = o.pen + pu * 160, st = o.v * 4 + o.out; exempt.add(o.v); if (c < dist[st]) { dist[st] = c; hp.push(c, st); } });
+    TP.forEach(o => { const pu = portUse.get(e.to + 'p' + o.k) || 0; if (strict && pu) return; exempt.add(o.v); tg.set(o.v, { p: o.k, pen: o.pen + pu * 160, dir: o.out ^ 1 }); });
     let best = Infinity, bs = -1;
     while (hp.size) {
       const [c, s] = hp.pop(); if (c > dist[s]) continue; if (c >= best) break;
@@ -1335,7 +1337,7 @@ function routeProc(E, pos, NW, W, H, HD, GAP) {
     if (bs < 0) return null;
     const vs = []; for (let s = bs; s >= 0; s = par[s]) vs.push((s / 4) | 0); vs.reverse();
     vs.forEach((v, k) => { const ix = v % nx, iy = (v / nx) | 0; if (k) { const u = vs[k - 1], ux = u % nx, uy = (u / nx) | 0; { if (uy === iy) usedH.add(iy + ':' + Math.min(ix, ux)); else usedV.add(ix + ':' + Math.min(iy, uy)); } if (uy === iy) { flH[v] = 1; flH[u] = 1; } else { flV[v] = 1; flV[u] = 1; } } });
-    sp.forEach(([p]) => { if (pv(A, p) === vs[0]) portUse.set(e.from + 'p' + p, (portUse.get(e.from + 'p' + p) || 0) + 1); }); const tt = tg.get(vs[vs.length - 1]); if (tt) portUse.set(e.to + 'p' + tt.p, (portUse.get(e.to + 'p' + tt.p) || 0) + 1);
+    SP.forEach(o => { if (o.v === vs[0]) portUse.set(e.from + 'p' + o.k, (portUse.get(e.from + 'p' + o.k) || 0) + 1); }); const tt = tg.get(vs[vs.length - 1]); if (tt) portUse.set(e.to + 'p' + tt.p, (portUse.get(e.to + 'p' + tt.p) || 0) + 1);
     const pts = vs.map(v => [X[v % nx], Y[(v / nx) | 0]]); return pts.filter((p, k) => !k || k === pts.length - 1 || !((pts[k - 1][0] === p[0] && p[0] === pts[k + 1][0]) || (pts[k - 1][1] === p[1] && p[1] === pts[k + 1][1])));
   }
   const order = E.map((e, i) => i).sort((a, b) => { const f = i => Math.abs(R[E[i].from].cx - R[E[i].to].cx) + Math.abs(R[E[i].from].cy - R[E[i].to].cy); return f(a) - f(b); }); const out = [];
@@ -1349,9 +1351,9 @@ function procSvg(p, sel) {
   const NW = Math.round(Math.max(104, Math.min(168, per * 0.6))), GAP = Math.round(Math.max(48, per - NW)), fs = NW < 135 ? 10.5 : 11.5, cpl = Math.floor(NW / (fs * 0.62));
   const laneIdx = new Map(p.lanes.map((l, i) => [l.id, i])); const slot = Array(n).fill(0); const used = new Map(); const laneSlots = p.lanes.map(() => 1);
   p.steps.forEach((s, i) => { const li = laneIdx.get(s.lane) || 0; const k = li + ':' + col[i]; const c = used.get(k) || 0; used.set(k, c + 1); slot[i] = c; laneSlots[li] = Math.max(laneSlots[li], c + 1); });
-  const laneH = laneSlots.map(c => Math.max(PLH, c * (PDH + 14) + PLPAD * 2)); const laneTop = []; let y = 0; laneH.forEach(h_ => { laneTop.push(y); y += h_; });
+  const laneH = laneSlots.map(c => Math.max(PLH, c * (PDH + 30) + PLPAD * 2)); const laneTop = []; let y = 0; laneH.forEach(h_ => { laneTop.push(y); y += h_; });
   const W = HD + 20 + cols * (NW + GAP) - GAP + 20, H = y; const id = xe(p.id);
-  const pos = p.steps.map((s, i) => { const li = laneIdx.get(s.lane) || 0; return { x: HD + 20 + col[i] * (NW + GAP) + NW / 2, y: laneTop[li] + PLPAD + slot[i] * (PDH + 14) + PDH / 2, h: s.type === 'decision' ? PDH : PNH, li }; });
+  const pos = p.steps.map((s, i) => { const li = laneIdx.get(s.lane) || 0; return { x: HD + 20 + col[i] * (NW + GAP) + NW / 2, y: laneTop[li] + PLPAD + slot[i] * (PDH + 30) + PDH / 2, h: s.type === 'decision' ? PDH : PNH, li }; });
   let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" style="display:block;width:100%;height:auto;font-family:Montserrat,Segoe UI,Arial,sans-serif" role="img" aria-label="' + xe(p.title) + ' process flow"><defs><marker id="ar' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#32556C"/></marker><filter id="sh' + id + '" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#13294B" flood-opacity=".22"/></filter><pattern id="gd' + id + '" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".9" fill="#D3DAE2"/></pattern></defs>';
   o += '<rect width="' + W + '" height="' + H + '" fill="#fff"/><rect x="' + HD + '" width="' + (W - HD) + '" height="' + H + '" fill="url(#gd' + id + ')"/>';
   p.lanes.forEach((l, i) => { const c = LANE_COL[i % LANE_COL.length], light = i % LANE_COL.length >= 4; o += '<rect x="0" y="' + laneTop[i] + '" width="' + W + '" height="' + laneH[i] + '" fill="none" stroke="#B9C5D0"/><rect x="0" y="' + laneTop[i] + '" width="' + HD + '" height="' + laneH[i] + '" fill="' + c + '"/>';
@@ -1528,8 +1530,7 @@ function buildDoc(d) {
       ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))),
       (S.static && !mocks.length) ? null : h('h3', { id: 'd-mock', class: 'd-anchor' }, 'Mock Ups'),
       mocks.length ? h('div', { class: 'd-grid2' }, mocks.map((m, i) => mockCard(d, m, i, mocks))) : (S.static ? null : h('p', { class: 'd-why' }, 'No mock ups yet. Add one for each key screen or experience to show the client.')),
-      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { addMockModal(mocks); } }, '+ Add Mock Up'))),
-      s1.glossary.length ? ui(h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s1.glossary.length + ')'), h('div', { class: 'glos' }, s1.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null))))) : null));
+      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { addMockModal(mocks); } }, '+ Add Mock Up')))));
   }
   if (s2) {
     const ps = s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
@@ -1559,6 +1560,7 @@ function buildDoc(d) {
         h('tbody', {}, s3.out_of_scope.map((it, i) => h('tr', {}, h('td', {}, h('div', { class: 'd-li' }, flagChip(it, 'confirm', 'CONFIRM'), ed(it, 'text'))), S.static ? null : h('td', {}, delBtn(() => { s3.out_of_scope.splice(i, 1); onEdit(); rerender(); }, 'Remove item'))))))),
       ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s3.out_of_scope.push({ text: 'Not included: ', confirm: false }); onEdit(); rerender(); } }, '+ Add Item')))));
   }
+  if (s1 && s1.glossary.length) kids.push(h('section', { class: 'd-band d-sec', id: 'd-terms' }, ui(h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s1.glossary.length + ')'), h('div', { class: 'glos' }, s1.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null)))))));
   kids.push(h('footer', { class: 'd-band d-foot' }, h('p', {}, h('b', {}, 'Torrent Consulting · Build Something Greater.')),
     h('p', {}, 'Draft for discussion. Scope, assumptions and exclusions are based on the discovery notes and provided documents for ' + d.customer + ' and are subject to confirmation.')));
   return h('article', { class: 'doc', id: 'doc' }, kids);
