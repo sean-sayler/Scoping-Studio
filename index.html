@@ -1099,7 +1099,6 @@ function draftView() {
   const busy = g && g.running;
   const tb = h('div', { class: 'tbar' },
     h('button', { class: 'btn primary', onclick: startGenerate, disabled: busy }, 'Regenerate Draft'),
-    h('button', { class: 'btn dark', onclick: () => copyText(toMarkdown(d, S.includeReview), 'Markdown copied') }, 'Copy all'),
     h('button', { class: 'btn', onclick: () => copyFormatted(d) }, 'Copy formatted'),
     h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
     h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
