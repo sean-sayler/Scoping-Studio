@@ -265,6 +265,15 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-dsbar{display:grid;gap:6px;margin:6px 0 12px;max-width:520px}
 .d-dsbar label{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .d-dsbar select,.d-dsbar textarea{border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;font-size:13.5px;background:#fff}
+.d-procs{display:grid;gap:16px;margin-top:16px}
+.d-stephd{margin-top:12px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.d-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:8px 0 4px}
+.d-step{display:flex;gap:8px;align-items:flex-start;background:var(--tint);border:1px solid var(--line);border-left:3px solid var(--soft);border-radius:6px;padding:7px 9px;font-size:13px;font-weight:600;color:var(--muted)}
+.d-step .n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
+.d-step .tx{flex:1}
+.d-step .mv{display:flex;gap:2px;flex:none}
+.d-sug{display:grid;gap:8px;max-height:260px;overflow:auto}
+.d-sugrow{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
 .d-flowcard{margin-top:16px}
 .d-flowcard .diag{border:0;padding:8px 0 4px;background:transparent;overflow-x:auto;text-align:center}
 .d-flowcard .diag svg{max-width:100%;height:auto}
@@ -453,7 +462,7 @@ class LocalStore {
 }
 
 /* ============ state ============ */
-const S = { store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
+const S = { procBusy: new Set(), staticSvgs: {}, store: null, kind: 'connecting', projects: [], cur: null, files: [], draft: null, prevJson: '', tab: 'inputs',
   gen: null, queue: new Map(), flushing: false, saveState: 'idle', saveErr: '', openP: new Set([0]), mid: 0, errs: {}, reviseOpen: false, includeReview: true };
 const MAX_DOC_CHARS = 180000, CTX_BUDGET = 120000;
 const CATS = ['Client responsibilities and resourcing', 'Data and migration', 'Environments and licensing', 'Integrations and third-party systems', 'Timeline and governance', 'Testing and UAT'];
@@ -508,7 +517,7 @@ async function init() {
 async function openProject(id) {
   if (S.cur) await flush();
   const p = S.projects.find(x => x.id === id); if (!p) return;
-  S.cur = p; S.files = []; S.mocks = {}; S.mockBusy = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
+  S.cur = p; S.files = []; S.mocks = {}; S.mockBusy = new Set(); S.procBusy = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
   try { localStorage.setItem('ss:last', id); } catch (e) {}
   S.loading = true; render();
   try {
@@ -1212,6 +1221,88 @@ function addMockModal(mocks) {
   modal({ title: 'Add Mock Up', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' }, h('label', { class: 'small', style: 'font-weight:700' }, 'Screen or Experience'), ti, h('label', { class: 'small', style: 'font-weight:700' }, 'Description'), de, dsPicker(m)),
     actions: [{ label: 'Cancel' }, { label: 'Add Mock Up', kind: 'dark', onClick: () => { if (!ti.value.trim()) { toast('Name the screen first'); return false; } m.title = ti.value.trim(); m.description = de.value.trim(); mocks.push(m); onEdit(); rerender(); } }] });
 }
+
+/* ============ process flows ============ */
+const MERMAID_RULES = 'Mermaid rules: use "flowchart TB" for a process (steps in order, top to bottom); node ids are plain alphanumerics (A, B, S1); every node label in double quotes, e.g. A["Review request"]; decisions use braces with a quoted label, e.g. D{"Approved?"}; edge labels in quotes, e.g. A -->|"Yes"| B; group with subgraph "Name" only when the sources name actors or systems; include ONLY steps, actors and systems supported by the sources or the author text; no parentheses, semicolons or special characters outside quoted labels.';
+const SRC_RULES = 'Source rules: <scoping_notes> are authoritative; <client_documents> are supporting context. Use only what is in the sources or the author text. Never invent systems, steps, roles, volumes or commitments. If something is unclear, keep the label generic rather than guessing.';
+const stepsKey = p => (p.steps || []).map(S_).join('\u0001');
+function linearMermaid(steps) { const L = ['flowchart TB']; steps.filter(x => S_(x).trim()).forEach((t, i, a) => { L.push('S' + i + '["' + (i + 1) + '. ' + S_(t).replace(/["\n\[\]]/g, "'").slice(0, 90) + '"]'); if (i) L.push('S' + (i - 1) + ' --> S' + i); }); return L.join('\n'); }
+async function askJsonOnce(prompt) {
+  const sample = await getSample(); let last;
+  for (let a = 0; a < 2; a++) { try { const out = await sample(prompt, { modelTier: 'complex', cache: false }); if (out.truncated) throw new Error('The response was cut off. Try a shorter description.'); return parseJson(out.text); } catch (e) { last = e; if (e.code === 'rate_limited' || e.code === 'not_granted') throw e; } }
+  throw new Error('Could not read the response: ' + (last && last.message));
+}
+function procContext(d, p) { const s1 = d.s1; return 'Customer: ' + d.customer + '. Salesforce implementation: ' + d.impl + '\nSolution summary: ' + s1.summary + '\nCapabilities: ' + s1.capabilities + '\nIntegrations: ' + s1.integrations + '\nTerminology: ' + s1.glossary.map(g => g.term).join(', '); }
+async function genProcess(d, p, mode) {
+  if (S.procBusy.has(p.id)) return; S.procBusy.add(p.id); rerender();
+  try {
+    const fromDesc = mode === 'description';
+    if (fromDesc && !S_(p.description).trim() && !S_(p.title).trim()) throw new Error('Describe the process first.');
+    const src = buildSources().text;
+    const prompt = `You are a Salesforce solution architect drawing a process flow for a client-facing proposal.\n${SRC_RULES}\n${MERMAID_RULES}\n${procContext(d, p)}\n\nPROCESS: ${p.title}\nAuthor description: ${p.description || '(none)'}\n${p.direction ? 'Direction: ' + p.direction + '\n' : ''}${fromDesc ? 'Write 4-10 concise steps (3-9 words each, verb first) and the diagram.' : 'The steps are fixed. Draw exactly these steps in this order, adding decision branches only when a step\'s own text states one:\n' + p.steps.map((t, i) => (i + 1) + '. ' + t).join('\n')}\n\n<sources>\n${src}\n</sources>\n\nReturn ONLY JSON: {"steps":["..."],"mermaid_lines":["flowchart TB","..."]}`;
+    const o = await askJsonOnce(prompt);
+    let code = A_(o.mermaid_lines).map(S_).join('\n'); if (!/^\s*(flowchart|graph)\b/.test(code)) code = linearMermaid(fromDesc ? A_(o.steps).map(S_) : p.steps);
+    if (fromDesc) { const st = A_(o.steps).map(S_).filter(x => x.trim()); if (st.length) p.steps = st; }
+    p.mermaid = code; p.stepsHash = stepsKey(p); onEdit(); toast(fromDesc ? 'Steps and diagram generated' : 'Diagram updated');
+  } catch (e) {
+    if (mode === 'steps' && p.steps.some(x => S_(x).trim())) { p.mermaid = linearMermaid(p.steps); p.stepsHash = stepsKey(p); onEdit(); toast('Claude was unavailable, so a simple step-by-step diagram was drawn: ' + (e.message || ''), 6000); }
+    else toast(e.message || 'Could not generate the diagram', 6000);
+  } finally { S.procBusy.delete(p.id); rerender(); }
+}
+async function suggestProcesses(d) {
+  const p = S.cur; if (!(p.notes || '').trim() && !S.files.some(f => f.include && f.text)) throw new Error('Add scoping notes or documents first.');
+  const have = (d.s1.processes || []).map(x => x.title).filter(Boolean);
+  const prompt = `You are a Salesforce solution architect. From the sources below, identify the business processes that the proposed Salesforce implementation will support or change and that deserve a process diagram in the proposal.\n${SRC_RULES}\n${procContext(d)}\n${have.length ? 'Already in the document (do not repeat): ' + have.join('; ') + '\n' : ''}\nReturn 2-6 processes. Only include processes the sources actually describe or clearly imply. Each: a short title, a one-sentence description, 4-10 steps (3-9 words each, verb first, in order), and "basis": where in the sources it is described (e.g. scoping notes, or the document name). If the sources describe none, return an empty list.\nReturn ONLY JSON: {"processes":[{"title":"","description":"","steps":["..."],"basis":""}]}\n\n<sources>\n${buildSources().text}\n</sources>`;
+  const o = await askJsonOnce(prompt);
+  return A_(o.processes).map(x => ({ title: S_(x.title), description: S_(x.description), steps: A_(x.steps).map(S_).filter(t => t.trim()), basis: S_(x.basis) })).filter(x => x.title.trim() && x.steps.length);
+}
+function addProcessModal(d) {
+  const list = d.s1.processes || (d.s1.processes = []);
+  const sugBox = h('div', { class: 'd-sug' }); let sug = [], picked = new Set();
+  const drawSug = () => sugBox.replaceChildren(...sug.map((x, i) => h('label', { class: 'd-sugrow' }, h('input', { type: 'checkbox', checked: picked.has(i), onchange: e => { e.target.checked ? picked.add(i) : picked.delete(i); } }),
+    h('div', {}, h('b', {}, x.title), h('div', { class: 'small' }, x.description), h('div', { class: 'small muted' }, x.steps.length + ' steps' + (x.basis ? ' · ' + x.basis : ''))))));
+  let sBtn; const ti = h('input', { type: 'text', placeholder: 'e.g. Quote request to approval' }); const de = h('textarea', { rows: 4, placeholder: 'Describe the process in your own words. Claude will write the steps and draw the diagram.' });
+  const m = modal({ title: 'Add Process Diagram', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' },
+    h('div', { class: 'small', style: 'font-weight:700' }, 'Suggested From Your Notes And Documents'),
+    sBtn = h('button', { class: 'btn sm', onclick: async () => { sBtn.disabled = true; sBtn.textContent = 'Reading Sources'; try { sug = await suggestProcesses(d); picked = new Set(sug.map((_, i) => i)); drawSug(); if (!sug.length) sugBox.replaceChildren(h('p', { class: 'small muted' }, 'No processes are described in your sources yet. Describe one below instead.')); } catch (e) { toast(e.message, 5000); } sBtn.disabled = false; sBtn.textContent = 'Suggest Processes'; } }, 'Suggest Processes'),
+    sugBox,
+    h('hr', { style: 'border:0;border-top:1px solid var(--line);width:100%' }),
+    h('div', { class: 'small', style: 'font-weight:700' }, 'Or Describe One Yourself'), ti, de),
+    actions: [{ label: 'Cancel' },
+      { label: 'Add Process', kind: 'dark', onClick: () => {
+        const add = [];
+        sug.forEach((x, i) => { if (picked.has(i)) add.push({ id: uid(), title: x.title, description: x.description, steps: x.steps, mermaid: '', direction: '' }); });
+        if (ti.value.trim()) add.push({ id: uid(), title: ti.value.trim(), description: de.value.trim(), steps: [], mermaid: '', direction: '' });
+        if (!add.length) { toast('Pick a suggestion or describe a process first'); return false; }
+        add.forEach(p => list.push(p)); onEdit(); rerender();
+        (async () => { for (const p of add) await genProcess(d, p, p.steps.length ? 'steps' : 'description'); })();
+      } }] });
+}
+function diagramBox(did, holder, field, emptyMsg) {
+  const code = holder[field] || '';
+  if (S.static) { const sv = S.staticSvgs && S.staticSvgs[did]; if (!sv) return null; const dv = h('div', { class: 'diag', 'data-did': did }); dv.innerHTML = sv; return dv; }
+  const box = h('div', { class: 'diag', 'data-did': did });
+  if (code.trim()) setTimeout(() => renderDiagram(box, code), 0); else box.append(h('div', { class: 'd-mockempty' }, emptyMsg || 'No diagram yet.'));
+  const ta = h('textarea', { rows: 8 }); ta.value = code;
+  return h('div', {}, box, h('details', {}, h('summary', {}, 'Edit Diagram Code (Mermaid)'), ta, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { holder[field] = ta.value; onEdit(); renderDiagram(box, ta.value); } }, 'Re-Render'))));
+}
+function processCard(d, p, i, list) {
+  const busy = S.procBusy.has(p.id); const dirty = p.mermaid && p.stepsHash !== stepsKey(p);
+  const move = (j, dir) => { const k = j + dir; if (k < 0 || k >= p.steps.length) return; [p.steps[j], p.steps[k]] = [p.steps[k], p.steps[j]]; onEdit(); rerender(); };
+  return h('div', { class: 'd-card d-proc' },
+    h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(p, 'title', { single: true, ph: 'Process name' })), delBtn(() => { list.splice(i, 1); onEdit(); rerender(); }, 'Remove process')),
+    h('div', { class: 'd-why' }, ed(p, 'description', { ph: 'Describe the process in your own words' })),
+    (S.static && !p.steps.length) ? null : h('div', { class: 'd-stephd' }, 'Process Steps'),
+    p.steps.length || !S.static ? h('div', { class: 'd-steps' }, p.steps.map((t, j) => h('div', { class: 'd-step' }, h('span', { class: 'n' }, j + 1), h('div', { class: 'tx' }, ed(p.steps, j, { single: true, ph: 'Step' })),
+      S.static ? null : h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: () => move(j, -1) }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: () => move(j, 1) }, '›'), delBtn(() => { p.steps.splice(j, 1); onEdit(); rerender(); }, 'Remove step'))))) : null,
+    ui(h('div', { class: 'd-mockctl' },
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { p.steps.push(''); onEdit(); rerender(); } }, '+ Add Step'),
+        h('button', { class: 'btn sm' + (dirty || !p.mermaid ? ' dark' : ''), disabled: busy || !p.steps.some(x => S_(x).trim()), onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Update Diagram From Steps'),
+        h('button', { class: 'btn sm', disabled: busy, onclick: () => genProcess(d, p, 'description') }, 'Generate From Description'),
+        dirty ? h('span', { class: 'small', style: 'color:var(--orange);font-weight:700;align-self:center' }, 'Steps changed. Update the diagram.') : null),
+      h('input', { type: 'text', class: 'd-dir', placeholder: 'Optional direction for Claude (e.g. show the approval loop, split by actor)', value: p.direction || '', 'aria-label': 'Direction for Claude', onchange: e => { p.direction = e.target.value; onEdit(); } }))),
+    diagramBox('p-' + p.id, p, 'mermaid', busy ? 'Claude is drawing this process…' : 'No diagram yet. Add steps, then choose Update Diagram From Steps, or describe the process and choose Generate From Description.'));
+}
 function buildDoc(d) {
   const s1 = d.s1, s2 = d.s2, s3 = d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
   const when = new Date(d.generatedAt).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -1220,12 +1311,12 @@ function buildDoc(d) {
     h('h1', {}, ed(d, 'title', { single: true, cls: 'd-h1', ph: 'Document title' })),
     h('p', { class: 'meta' }, 'Salesforce implementation: ' + d.impl),
     s1 ? h('div', { class: 'd-exec' }, h('div', { class: 'd-eyebrow' }, 'Executive Summary'), h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' }))) : null));
-  const flowBlk = (s1 && !(S.static && !S.staticSvg)) ? (() => {
-    const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s1.architecture.mermaid;
-    if (S.static) box.innerHTML = S.staticSvg; else setTimeout(() => renderDiagram(box, s1.architecture.mermaid), 0);
-    return h('div', { id: 'd-flow', class: 'd-anchor' }, h('h3', {}, 'Process Flows'), h('div', { class: 'd-card d-flowcard' }, h('h4', {}, 'Architecture Overview'), box,
-      h('div', { class: 'd-flowdesc' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' })),
-      ui(h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s1.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render'))))));
+  const flowBlk = (s1 && (!S.static || S.staticSvgs.arch || (s1.processes || []).length)) ? (() => {
+    const procs = s1.processes || (s1.processes = []); const archBox = diagramBox('arch', s1.architecture, 'mermaid', 'No diagram yet.');
+    return h('div', { id: 'd-flow', class: 'd-anchor' }, h('h3', {}, 'Process Flows'),
+      archBox ? h('div', { class: 'd-card d-flowcard' }, h('h4', {}, 'Architecture Overview'), archBox, h('div', { class: 'd-flowdesc' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' }))) : null,
+      procs.length ? h('div', { class: 'd-procs' }, procs.map((p, i) => processCard(d, p, i, procs))) : null,
+      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => addProcessModal(d) }, '+ Add Process Diagram'))));
   })() : null;
   const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', (s3.labels && s3.labels.ass) || 'Assumptions'], ['d-oos', (s3.labels && s3.labels.oos) || 'Out of Scope']);
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
@@ -1282,9 +1373,9 @@ function buildDoc(d) {
   return h('article', { class: 'doc', id: 'doc' }, kids);
 }
 async function downloadHtml(d) {
-  const svg = document.querySelector('#doc .diag svg');
-  S.static = true; S.staticSvg = svg ? svg.outerHTML : ''; let html;
-  try { html = buildDoc(d).outerHTML; } finally { S.static = false; S.staticSvg = ''; }
+  const svgs = {}; document.querySelectorAll('#doc .diag[data-did]').forEach(b => { const sv = b.querySelector('svg'); if (sv) svgs[b.getAttribute('data-did')] = sv.outerHTML; });
+  S.static = true; S.staticSvgs = svgs; let html;
+  try { html = buildDoc(d).outerHTML; } finally { S.static = false; S.staticSvgs = {}; }
   const css = $('#doc-css').textContent; const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const page = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(d.title || d.customer) + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><style>body{margin:0;background:#fff}.doc{border:0;border-radius:0}' + css + '</style></head><body>' + html + '<script>(function(){function f(){document.querySelectorAll(".d-mockwrap").forEach(function(w){var k=Math.min(1,w.clientWidth/' + MOCK_W + ');var i=w.firstElementChild;if(i){i.style.transform="scale("+k+")";w.style.height=Math.round(' + MOCK_H + '*k)+"px"}})}addEventListener("load",f);addEventListener("resize",f)})()<\/script></body></html>';
   await saveDownload((d.customer || 'proposal').replace(/[^\w-]+/g, '_') + '-scoping.html', page, 'text/html');
@@ -1304,7 +1395,7 @@ async function renderDiagram(box, code) {
 function collectGaps(d) {
   const out = []; const add = (loc, t) => { const re = /\[GAP:\s*([^\]]*)\]/g; let m; while ((m = re.exec(S_(t)))) out.push({ loc, q: m[1].trim() }); };
   if (d.s1) { const s = d.s1; add('Solution Design · Summary', s.summary); add('Solution Design · Capabilities', s.capabilities); add('Solution Design · Data model', s.data_model); add('Solution Design · Integrations', s.integrations);
-    s.data_flows.forEach(f => add('Solution Design · Data flows', f.mechanism + ' ' + f.data)); s.design_points.forEach(x => add('Solution Design · Design points', x.point + ' ' + x.rationale)); add('Solution Design · Architecture', s.architecture.description); }
+    s.data_flows.forEach(f => add('Solution Design · Data flows', f.mechanism + ' ' + f.data)); s.design_points.forEach(x => add('Solution Design · Design points', x.point + ' ' + x.rationale)); add('Solution Design · Architecture', s.architecture.description); (s.processes || []).forEach(p => add('Process · ' + p.title, p.description + ' ' + p.steps.join(' '))); }
   if (d.s2) d.s2.pillars.forEach(p => { add('Pillar ' + p.n + ' · ' + p.title, p.description); p.tiles.forEach(t => add('Pillar ' + p.n + ' · ' + p.title, t)); p.gaps.forEach(g => add('Pillar ' + p.n + ' · ' + p.title, g)); });
   if (d.s3) { d.s3.assumptions.forEach(c => c.items.forEach(i => add('Assumptions · ' + c.category, i.text))); d.s3.out_of_scope.forEach(i => add('Out of scope', i.text)); }
   if (d.s4) d.s4.extra_gaps.forEach(g => { if (g.question.trim()) out.push({ loc: (g.section || 'Review') + ' · not yet marked in text', q: g.question.replace(/^\[GAP:\s*|\]$/g, '').trim() }); });
@@ -1331,7 +1422,7 @@ function sectionMd(d, key) {
   if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', ...(s.key_facts || []).map(f => '- **' + f.value + '** ' + f.label), ...((s.key_facts || []).length ? [''] : []), '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
     if (s.data_flows.length) { L.push(''); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }
     L.push('', '### Key design points'); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`));
-    L.push('', '### Mock ups'); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push('', '### Process flows', '', s.architecture.description, '', '```mermaid', s.architecture.mermaid, '```', ''); }
+    (s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); p.steps.forEach((t, i) => L.push((i + 1) + '. ' + t)); if (p.mermaid) L.push('', '```mermaid', p.mermaid, '```'); }); L.push('', '### Mock ups'); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push('', '### Process flows', '', s.architecture.description, '', '```mermaid', s.architecture.mermaid, '```', ''); }
   if (key === 's2' && d.s2) { L.push('## Section 2: Engagement Pillars', ''); d.s2.pillars.forEach(p => { L.push(`### ${p.n}. ${p.title}`, p.description, ''); p.tiles.forEach(t => L.push('- ' + t)); p.gaps.forEach(g => L.push('- ' + g)); L.push(''); }); }
   if (key === 's3' && d.s3) { L.push('## Section 3: Assumptions and Out of Scope', '', '### Assumptions'); d.s3.assumptions.forEach(c => { L.push('', '#### ' + c.category); c.items.forEach(i => L.push('- ' + (i.proposed ? '[PROPOSED] ' : '') + i.text)); });
     L.push('', '### Out of scope'); d.s3.out_of_scope.forEach(i => L.push('- ' + (i.confirm ? '[CONFIRM] ' : '') + i.text)); L.push(''); }
