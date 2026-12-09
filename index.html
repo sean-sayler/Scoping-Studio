@@ -1253,7 +1253,7 @@ function subCluster(d, u) {
   const key = 'u' + u.id, par = u.parent; const sib = (d.subs || []).filter(x => x.parent === par);
   const vis = par === 's1' ? visSub(d) : sib.map(x => 'u' + x.id); const i = vis.indexOf(key);
   const mv = dir => { if (par === 's1') { if (moveIn(subOrder(d), vis, key, dir)) afterMove('d-sub-' + key); } else { const o = sib[i + dir]; if (!o) return; const a = d.subs.indexOf(u), b = d.subs.indexOf(o); [d.subs[a], d.subs[b]] = [d.subs[b], d.subs[a]]; afterMove('d-sub-' + key); } };
-  return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => mv(-1), onDown: () => mv(1), onAdd: () => addMenu(d, null, par, key),
+  return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => mv(-1), onDown: () => mv(1),
     onDel: () => { if (S_(u.body).trim() && !confirm('Delete this sub-section and its text?')) return; d.subs = d.subs.filter(x => x !== u); if (d.s1 && d.s1.order) d.s1.order = d.s1.order.filter(k => k !== key); onEdit(); rerender(); } });
 }
 function subSec(d, u) {
@@ -1274,7 +1274,7 @@ function h2row(title, key, d, node, extra) { return h('div', { class: 'd-h2row' 
 function h3row(d, k, dflt, id) {
   const vis = visSub(d), i = vis.indexOf(k);
   return h('div', { class: 'd-h3row' + (id ? ' d-anchor' : ''), id: id || null }, h('h3', {}, lab(d, 'h_' + k, dflt)),
-    cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(subOrder(d), vis, k, -1)) afterMove('d-sub-' + k); }, onDown: () => { if (moveIn(subOrder(d), vis, k, 1)) afterMove('d-sub-' + k); }, onAdd: () => addMenu(d, null, 's1', k), onDel: () => setHide(d, k, true) }));
+    cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(subOrder(d), vis, k, -1)) afterMove('d-sub-' + k); }, onDown: () => { if (moveIn(subOrder(d), vis, k, 1)) afterMove('d-sub-' + k); }, onDel: () => setHide(d, k, true) }));
 }
 function scard(d, k, dflt, o, field) { return h('div', { class: 'd-card' }, h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, lab(d, 'h_' + k, dflt)), delBtn(() => setHide(d, k, true), 'Remove section')), ed(o, field)); }
 function emptyAdd(d) { return h('section', { class: 'd-band d-addbar' }, h('p', { class: 'small muted' }, 'Every section has been deleted.'), h('button', { class: 'btn sm dark', onclick: () => addMenu(d, null) }, '+ Add A Section')); }
