@@ -254,8 +254,8 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-exec{border-top:1px solid rgba(255,255,255,.2);margin-top:14px;padding-top:10px}
 .d-hero .lede{font-size:17px;max-width:74ch;color:#fff}
 .d-hero .ed:hover{background:rgba(255,255,255,.1)}
-.d-route{background:var(--navy);padding:0 clamp(18px,3.4vw,44px) 30px}
-.d-routebox{margin:0;background:var(--tint);border-radius:8px;padding:16px;color:var(--navy)}
+.d-route{display:none}
+.d-routebox{margin:14px 0 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;color:var(--navy)}
 .d-routebox .diag{border:0;padding:0;background:transparent;overflow-x:auto;text-align:center}
 .d-routebox .diag svg{max-width:100%;height:auto}
 .d-routebox .cap{font-size:13.5px;color:var(--muted);margin-top:10px}
@@ -1109,14 +1109,14 @@ function buildDoc(d) {
     h('h1', {}, ed(d, 'title', { single: true, cls: 'd-h1', ph: 'Document title' })),
     h('p', { class: 'meta' }, 'Salesforce implementation: ' + d.impl),
     s1 ? h('div', { class: 'd-exec' }, h('div', { class: 'd-eyebrow' }, 'Executive Summary'), h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' }))) : null));
-  if (s1 && !(S.static && !S.staticSvg)) {
+  const flowSec = (s1 && !(S.static && !S.staticSvg)) ? (() => {
     const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s1.architecture.mermaid;
     if (S.static) box.innerHTML = S.staticSvg; else setTimeout(() => renderDiagram(box, s1.architecture.mermaid), 0);
-    kids.push(h('div', { class: 'd-route' }, h('figure', { class: 'd-routebox' }, box,
+    return h('section', { class: 'd-band d-sec alt', id: 'd-flow' }, h2row('Architecture and Process Flow', 's1', d), h('figure', { class: 'd-routebox' }, box,
       h('figcaption', { class: 'cap' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' })),
-      ui(h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s1.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render')))))));
-  }
-  const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
+      ui(h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s1.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render'))))));
+  })() : null;
+  const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (flowSec) toc.push(['d-flow', 'Process Flow']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
   if (s1) {
     const facts = s1.key_facts || (s1.key_facts = []);
@@ -1134,9 +1134,10 @@ function buildDoc(d) {
       ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))),
       s1.glossary.length ? ui(h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s1.glossary.length + ')'), h('div', { class: 'glos' }, s1.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null))))) : null));
   }
+  if (flowSec) kids.push(flowSec);
   if (s2) {
     const ps = s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
-    kids.push(h('section', { class: 'd-band d-sec alt', id: 'd-s2' }, h2row('Engagement Pillars', 's2', d),
+    kids.push(h('section', { class: 'd-band d-sec', id: 'd-s2' }, h2row('Engagement Pillars', 's2', d),
       ui(h('div', { style: 'margin:6px 0 0' }, h('button', { class: 'btn sm', onclick: () => { const all = ps.every((_, i) => S.openP.has(i)); S.openP = all ? new Set() : new Set(ps.map((_, i) => i)); rerender(); } }, 'Expand / Collapse All Capabilities'))),
       h('div', { class: 'd-pillars' }, ps.map((p, i) => {
         const dw = wc(p.description); const ok = d.mode === 'outline' || (dw >= 30 && dw <= 50); const open = S.static || S.openP.has(i);
@@ -1153,7 +1154,7 @@ function buildDoc(d) {
       ui(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn sm', onclick: () => { ps.push({ n: ps.length + 1, title: '', description: '', traces_to: '', tiles: [], gaps: [] }); S.openP.add(ps.length - 1); onEdit(); rerender(); } }, '+ Add Pillar')))));
   }
   if (s3) {
-    kids.push(h('section', { class: 'd-band d-sec', id: 'd-s3' }, h2row('Assumptions and Out of Scope', 's3', d), h('h3', {}, 'Assumptions'),
+    kids.push(h('section', { class: 'd-band d-sec alt', id: 'd-s3' }, h2row('Assumptions and Out of Scope', 's3', d), h('h3', {}, 'Assumptions'),
       h('div', { class: 'd-grid2' }, s3.assumptions.map(c => h('div', { class: 'd-card' }, h('h4', {}, c.category),
         c.items.map((it, i) => h('div', { class: 'd-li' }, flagChip(it, 'proposed', 'PROPOSED'), ed(it, 'text'), delBtn(() => { c.items.splice(i, 1); onEdit(); rerender(); }, 'Remove assumption'))),
         ui(h('button', { class: 'btn sm', onclick: () => { c.items.push({ text: '', proposed: false }); onEdit(); rerender(); } }, '+ Add'))))),
