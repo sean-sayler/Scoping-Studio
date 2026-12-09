@@ -1201,14 +1201,14 @@ function collectGaps(d) {
 }
 function wrapup(d) {
   const gaps = collectGaps(d); const s4 = d.s4;
-  const blocks = [h('div', { class: 'card wrap' }, h('div', { class: 'row' }, h('h3', {}, '1 · Open gaps (' + gaps.length + ')'), h('span', { class: 'spacer' }), gaps.length ? h('button', { class: 'btn sm', onclick: () => copyText(gaps.map((g, i) => (i + 1) + '. ' + g.q).join('\n'), 'Questions copied') }, 'Copy as questions') : null),
+  const blocks = [h('div', { class: 'card wrap' }, h('div', { class: 'row' }, h('h3', {}, '1 · Open Gaps (' + gaps.length + ')'), h('span', { class: 'spacer' }), gaps.length ? h('button', { class: 'btn sm', onclick: () => copyText(gaps.map((g, i) => (i + 1) + '. ' + g.q).join('\n'), 'Questions copied') }, 'Copy as questions') : null),
     gaps.length ? h('div', { class: 'grow' }, gaps.map(g => h('div', { class: 'gi' }, h('div', { class: 'loc' }, g.loc), g.q))) : h('p', { class: 'muted' }, 'No open gaps. Resolve a gap by editing its text above; it drops off this list.'))];
   if (s4) {
-    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Where your notes conflict (' + s4.conflicts.length + ')'),
+    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Where Your Notes Conflict (' + s4.conflicts.length + ')'),
       s4.conflicts.length ? h('div', { class: 'grow' }, s4.conflicts.map(c => h('div', { class: 'gi' }, h('b', {}, c.issue), h('div', {}, c.detail)))) : h('p', { class: 'muted' }, 'No conflicts found between your notes, the client documents and the draft.')));
-    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '3 · Assumptions with delivery or pricing risk (' + s4.risks.length + ')'),
+    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '3 · Assumptions with Delivery or Pricing Risk (' + s4.risks.length + ')'),
       s4.risks.length ? h('div', { class: 'grow' }, s4.risks.map(r => h('div', { class: 'rk' }, h('div', { class: 'row' }, h('span', { class: 'badge' + (r.risk === 'pricing' || r.risk === 'both' ? '' : ' soft') }, (r.risk || 'risk').toUpperCase()), h('b', {}, r.assumption)), h('div', { style: 'margin-top:4px' }, r.why), r.action ? h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Confirm / price in: ' + r.action) : null))) : h('p', { class: 'muted' }, 'None flagged.')));
-    if (s4.consistency.length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Consistency checks (' + s4.consistency.length + ')'), h('div', { class: 'grow' }, s4.consistency.map(c => h('div', { class: 'rk' }, c.issue, c.fix ? h('div', { class: 'small muted' }, 'Fix: ' + c.fix) : null)))));
+    if (s4.consistency.length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Consistency Checks (' + s4.consistency.length + ')'), h('div', { class: 'grow' }, s4.consistency.map(c => h('div', { class: 'rk' }, c.issue, c.fix ? h('div', { class: 'small muted' }, 'Fix: ' + c.fix) : null)))));
   } else blocks.push(h('div', { class: 'banner' }, 'The review of conflicts and risks has not been run. Use Revise → Review.'));
   return h('div', {}, h('div', { class: 'small muted', style: 'margin:0 0 8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase' }, 'Before this goes out'), blocks);
 }
