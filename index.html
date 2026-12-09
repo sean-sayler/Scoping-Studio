@@ -255,6 +255,10 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-hero .lede{font-size:17px;max-width:74ch;color:#fff}
 .d-hero .ed:hover{background:rgba(255,255,255,.1)}
 .d-route{display:none}
+.d-flowcard{margin-top:16px}
+.d-flowcard .diag{border:0;padding:8px 0 4px;background:transparent;overflow-x:auto;text-align:center}
+.d-flowcard .diag svg{max-width:100%;height:auto}
+.d-flowdesc{font-size:14.5px;border-top:1px dashed var(--line);margin-top:10px;padding-top:10px}
 .d-routebox{margin:14px 0 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;color:var(--navy)}
 .d-routebox .diag{border:0;padding:0;background:transparent;overflow-x:auto;text-align:center}
 .d-routebox .diag svg{max-width:100%;height:auto}
@@ -1112,8 +1116,8 @@ function buildDoc(d) {
   const flowSec = (s1 && !(S.static && !S.staticSvg)) ? (() => {
     const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s1.architecture.mermaid;
     if (S.static) box.innerHTML = S.staticSvg; else setTimeout(() => renderDiagram(box, s1.architecture.mermaid), 0);
-    return h('section', { class: 'd-band d-sec alt', id: 'd-flow' }, h2row('Process Flows', 's1', d), h('figure', { class: 'd-routebox' }, box,
-      h('figcaption', { class: 'cap' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' })),
+    return h('section', { class: 'd-band d-sec alt', id: 'd-flow' }, h2row('Process Flows', 's1', d), h('div', { class: 'd-card d-flowcard' }, h('h4', {}, 'Architecture Overview'), box,
+      h('div', { class: 'd-flowdesc' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' })),
       ui(h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s1.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render'))))));
   })() : null;
   const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (flowSec) toc.push(['d-flow', 'Process Flows']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
