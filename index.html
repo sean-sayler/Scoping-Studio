@@ -287,6 +287,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-pdetail select{width:auto;max-width:100%}
 .d-pdetail .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .d-pdetail p{margin:4px 0 0}
+.d-phint{margin-top:6px}
 .d-step{cursor:pointer}
 .d-step.on{border-left-color:var(--navy);background:#fff;box-shadow:0 0 0 2px var(--soft)}
 .d-lanes{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
@@ -1403,11 +1404,11 @@ function processCard(d, p, i, list) {
   ensureProc(p); const busy = S.procBusy.has(p.id); const sel = () => p.steps.find(x => x.id === S.selStep[p.id]);
   const dg = h('div', { class: 'd-pdiag' }); const detail = h('div', { class: 'd-pdetail' }); const tiles = h('div', {});
   const drawDiagram = () => { dg.innerHTML = procSvg(p, S.selStep[p.id]); if (!p.steps.length) dg.replaceChildren(h('div', { class: 'd-mockempty' }, busy ? 'Claude is drawing this process…' : 'No steps yet. Add steps below, or describe the process and choose Generate From Description.'));
-    dg.querySelectorAll('.pstep').forEach(g => { const pick = () => { S.selStep[p.id] = p.steps[+g.getAttribute('data-i')].id; drawAll(); }; g.addEventListener('click', pick); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }); }); };
+    dg.querySelectorAll('.pstep').forEach(g => { const pick = () => { const id = p.steps[+g.getAttribute('data-i')].id; S.selStep[p.id] = S.selStep[p.id] === id ? null : id; drawAll(); }; g.addEventListener('click', pick); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }); }); };
   const stepIdx = s => p.steps.indexOf(s) + 1;
   const drawDetail = () => {
     if (S.static) { detail.textContent = 'Click a step in the diagram to see its description.'; return; }
-    const s = sel(); if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step in the diagram or in the list above to view and edit its title and description.')); return; }
+    const s = sel(); detail.className = s || S.static ? 'd-pdetail' : 'd-phint'; if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step in the diagram or in the list above to view and edit its title and description.')); return; }
     const ti = h('input', { type: 'text', value: s.title, 'aria-label': 'Step title', oninput: e => { s.title = e.target.value; onEdit(); drawDiagram(); drawTiles(); } });
     const de = h('textarea', { rows: 3, 'aria-label': 'Step description', placeholder: 'What happens in this step and who does it', oninput: e => { s.description = e.target.value; onEdit(); } }); de.value = s.description;
     const lane = h('select', { 'aria-label': 'Lane', onchange: e => { s.lane = e.target.value; onEdit(); drawDiagram(); } }, p.lanes.map(l => h('option', { value: l.id, selected: l.id === s.lane }, l.name)));
@@ -1421,7 +1422,7 @@ function processCard(d, p, i, list) {
         h('button', { class: 'btn sm', onclick: () => { const other = p.steps.find(x => x !== s && !s.next.some(n => n.to === x.id)); if (!other) return; s.next.push({ to: other.id, label: '' }); onEdit(); drawFlow(); drawDiagram(); } }, '+ Add Branch'),
         h('button', { class: 'btn sm', onclick: () => { s.next = null; onEdit(); drawFlow(); drawDiagram(); } }, 'Back To In Order')); };
     drawFlow();
-    detail.replaceChildren(h('div', { class: 'd-stephd' }, 'Step ' + stepIdx(s)), h('label', { class: 'small', style: 'font-weight:700' }, 'Step Title'), ti, h('label', { class: 'small', style: 'font-weight:700' }, 'Description'), de,
+    detail.replaceChildren(h('div', { class: 'd-split' }, h('div', { class: 'd-stephd', style: 'flex:1;margin:0' }, 'Step ' + stepIdx(s)), h('button', { class: 'btn sm', onclick: () => { S.selStep[p.id] = null; drawAll(); } }, 'Close')), h('label', { class: 'small', style: 'font-weight:700' }, 'Step Title'), ti, h('label', { class: 'small', style: 'font-weight:700' }, 'Description'), de,
       h('div', { class: 'row' }, h('div', {}, h('label', { class: 'small', style: 'font-weight:700;display:block' }, 'Lane'), lane), h('div', {}, h('label', { class: 'small', style: 'font-weight:700;display:block' }, 'Type'), type)),
       h('label', { class: 'small', style: 'font-weight:700' }, 'Flow'), flow);
   };
@@ -1429,7 +1430,7 @@ function processCard(d, p, i, list) {
   const drawTiles = () => {
     if (S.static) { tiles.replaceChildren(); return; }
     tiles.replaceChildren(h('div', { class: 'd-stephd' }, 'Process Steps'),
-      h('div', { class: 'd-steps' }, p.steps.map((s, j) => h('div', { class: 'd-step' + (S.selStep[p.id] === s.id ? ' on' : ''), onclick: () => { S.selStep[p.id] = s.id; drawAll(); } }, h('span', { class: 'n' }, j + 1), h('div', { class: 'tx' }, s.title || 'Untitled step'),
+      h('div', { class: 'd-steps' }, p.steps.map((s, j) => h('div', { class: 'd-step' + (S.selStep[p.id] === s.id ? ' on' : ''), onclick: () => { S.selStep[p.id] = S.selStep[p.id] === s.id ? null : s.id; drawAll(); } }, h('span', { class: 'n' }, j + 1), h('div', { class: 'tx' }, s.title || 'Untitled step'),
         h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: e => { e.stopPropagation(); move(j, -1); } }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: e => { e.stopPropagation(); move(j, 1); } }, '›'),
           h('button', { class: 'x', 'aria-label': 'Remove step', onclick: e => { e.stopPropagation(); p.steps.forEach(x => { if (x.next) x.next = x.next.filter(n => n.to !== s.id); }); p.steps.splice(j, 1); if (S.selStep[p.id] === s.id) S.selStep[p.id] = null; onEdit(); drawAll(); } }, '×'))))));
   };
