@@ -174,6 +174,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .rk{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
 /* modal / toast */
 .ov{position:fixed;inset:0;background:rgba(19,41,75,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal.wide{max-width:860px}.sc-log{border:1px solid var(--line,#C5CFD7);border-radius:10px;background:#F0F3F6;padding:10px;height:200px;overflow:auto;display:grid;gap:8px;align-content:start;margin-top:8px}.sc-msg{padding:8px 10px;border-radius:8px;background:#fff;font-size:13px;line-height:1.45}.sc-msg.you{background:#EAF2F7}.sc-msg.err{border:1px solid #DC6732}.sc-msg b{display:block;font-size:11px;color:#32556C;margin-bottom:2px}.sc-in{display:flex;gap:8px;margin-top:8px;align-items:flex-end}.sc-in textarea{flex:1}.sc-prev{margin-top:12px;border-top:1px solid #C5CFD7;padding-top:10px;max-height:34vh;overflow:auto}.sc-doc h2{margin:6px 0}
 .modal{background:#fff;border-radius:14px;max-width:560px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.3);max-height:90vh;overflow:auto}
 .modal h2{margin:0 0 8px;font-size:18px;font-weight:800}
 .choices{display:grid;gap:10px;margin:14px 0}
@@ -417,7 +418,7 @@ function modal({ title, body, actions }) {
   const ov = h('div', { class: 'ov', onclick: e => { if (e.target === ov) close(); } },
     h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('h2', {}, title), body,
-      actions ? h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:14px' }, actions.map(a => h('button', { class: 'btn ' + (a.kind || ''), onclick: () => { if (a.onClick) { const r = a.onClick(); if (r === false) return; } close(); } }, a.label))) : null));
+      actions ? h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:14px' }, actions.map(a => a.el ? a.el : h('button', { class: 'btn ' + (a.kind || ''), onclick: () => { if (a.onClick) { const r = a.onClick(); if (r === false) return; } close(); } }, a.label))) : null));
   $('#modal-root').append(ov);
   setTimeout(() => (ov.querySelector('input,textarea,.choice,.btn') || ov).focus(), 30);
   return { close, el: ov };
@@ -1193,12 +1194,13 @@ function addBar(d) {
   return h('section', { class: 'd-band d-addbar' }, h('div', { class: 'd-eyebrow' }, 'Add Sections'),
     h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
       miss.map(([k, t]) => h('button', { class: 'btn sm', onclick: () => setHide(d, k, false) }, '+ ' + labTxt(d, 'h_' + k, t))),
-      h('button', { class: 'btn sm dark', onclick: () => { (d.custom || (d.custom = [])).push({ id: uid(), title: 'New Section', body: '' }); onEdit(); rerender(); } }, '+ Custom Section')));
+      h('button', { class: 'btn sm dark', onclick: () => sectionChat(d, null) }, '+ New Section With Claude'),
+      h('button', { class: 'btn sm', onclick: () => { (d.custom || (d.custom = [])).push({ id: uid(), title: 'New Section', body: '' }); onEdit(); rerender(); } }, '+ Blank Section')));
 }
 function customSec(d, c, i) {
   return h('section', { class: 'd-band d-sec', id: 'd-c' + c.id },
     h('div', { class: 'd-h2row' }, h('h2', {}, ed(c, 'title', { single: true, ph: 'Section title' })),
-      ui(h('button', { class: 'x', onclick: () => { if (!S_(c.body).trim() || confirm('Delete this section and its text?')) { d.custom.splice(i, 1); onEdit(); rerender(); } } }, 'Remove Section'))),
+      ui(h('div', { class: 'row', style: 'gap:10px' }, h('button', { class: 'btn sm', onclick: () => sectionChat(d, c) }, 'Design With Claude'), h('button', { class: 'x', onclick: () => { if (!S_(c.body).trim() || confirm('Delete this section and its text?')) { d.custom.splice(i, 1); onEdit(); rerender(); } } }, 'Remove Section')))),
     ed(c, 'body', { ph: 'Click to add text. Use "- " at the start of a line for bullets.' }));
 }
 function scrollToId(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -1287,6 +1289,41 @@ function addMockModal(mocks) {
   const ti = h('input', { type: 'text', placeholder: 'e.g. Patient console, Quote approval screen' }); const de = h('textarea', { rows: 3, placeholder: 'What it shows and who uses it (optional)' });
   modal({ title: 'Add Mock Up', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' }, h('label', { class: 'small', style: 'font-weight:700' }, 'Screen or Experience'), ti, h('label', { class: 'small', style: 'font-weight:700' }, 'Description'), de, dsPicker(m)),
     actions: [{ label: 'Cancel' }, { label: 'Add Mock Up', kind: 'dark', onClick: () => { if (!ti.value.trim()) { toast('Name the screen first'); return false; } m.title = ti.value.trim(); m.description = de.value.trim(); mocks.push(m); onEdit(); rerender(); } }] });
+}
+
+/* ============ design a section by chatting with Claude ============ */
+function sectionChat(d, c0) {
+  const draft = { title: c0 ? S_(c0.title) : '', body: c0 ? S_(c0.body) : '' }; const msgs = []; let busy = false;
+  const log = h('div', { class: 'sc-log', 'aria-live': 'polite' }); const prev = h('div', { class: 'sc-prev' });
+  const inp = h('textarea', { rows: 2, placeholder: c0 ? 'What should change? e.g. "Make it a short bullet list", "Add the timeline risks"' : 'Describe the section you want. e.g. "A Training and Adoption section covering who is trained, when and how", "A short Risks and Dependencies section"' });
+  const addBtn = h('button', { class: 'btn dark', onclick: () => { if (!draft.body.trim() && !draft.title.trim()) { toast('Nothing to add yet. Describe the section first.'); return; }
+    if (c0) { c0.title = draft.title; c0.body = draft.body; } else (d.custom || (d.custom = [])).push({ id: uid(), title: draft.title || 'New Section', body: draft.body });
+    onEdit(); rerender(); m.close(); toast(c0 ? 'Section updated' : 'Section added'); setTimeout(() => { const last = c0 ? $('#d-c' + c0.id) : [...document.querySelectorAll('[id^=d-c]')].pop(); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); } }, c0 ? 'Apply To Section' : 'Add To Document');
+  const sendBtn = h('button', { class: 'btn primary', onclick: () => send() }, 'Send');
+  const paint = () => {
+    log.replaceChildren(...(msgs.length ? msgs.map(x => h('div', { class: 'sc-msg ' + x.role + (x.err ? ' err' : '') }, h('b', {}, x.role === 'you' ? 'You' : 'Claude'), h('div', {}, x.text))) : [h('p', { class: 'small muted' }, c0 ? 'Tell Claude how to change this section. It keeps your edits as the starting point.' : 'Tell Claude what the section should cover and how it should read. It uses your notes and documents, and you can keep refining it here before adding it.')]),
+      ...(busy ? [h('div', { class: 'sc-msg claude' }, h('b', {}, 'Claude'), h('div', { class: 'muted' }, 'Writing…'))] : []));
+    log.scrollTop = log.scrollHeight;
+    prev.replaceChildren(h('div', { class: 'd-eyebrow' }, 'Preview'), (draft.title || draft.body) ? h('div', { class: 'sc-doc' }, h('h2', {}, draft.title || 'Untitled'), rich(draft.body)) : h('p', { class: 'small muted' }, 'Your section appears here as you and Claude work on it.'));
+    sendBtn.disabled = busy; inp.disabled = busy; addBtn.disabled = busy;
+  };
+  const send = async () => {
+    const text = inp.value.trim(); if (!text || busy) return; msgs.push({ role: 'you', text }); inp.value = ''; busy = true; paint();
+    try {
+      const bad = validate(); if (bad) throw new Error(bad);
+      const src = buildSources(); const others = [d.s1 && !hid(d, 's1') ? labTxt(d, 'h_s1', 'Solution Design') : null, d.s2 && !hid(d, 's2') ? labTxt(d, 'h_s2', 'Engagement Pillars') : null, d.s3 && !hid(d, 's3') ? 'Assumptions and Out of Scope' : null, ...(d.custom || []).map(x => x.title)].filter(Boolean);
+      const convo = msgs.slice(0, -1).map(x => (x.role === 'you' ? 'AUTHOR: ' : 'ASSISTANT: ') + x.text).join('\n');
+      const prompt = `You are a Salesforce solution architect helping an author design one extra section of a client-facing implementation proposal for Torrent Consulting. Work with the author like a collaborator: follow their instructions about structure, length and tone.\n${SRC_RULES}\nCustomer: ${d.customer}. Salesforce implementation: ${d.impl}\nSections already in the document: ${others.join('; ') || '(none)'}\n${d.s1 ? 'Solution summary: ' + S_(d.s1.summary) + '\n' : ''}\n${src.text}\n\nCURRENT SECTION DRAFT\nTitle: ${draft.title || '(none yet)'}\nBody:\n${draft.body || '(empty)'}\n\nCONVERSATION SO FAR\n${convo || '(this is the first message)'}\n\nAUTHOR'S NEW MESSAGE\n${text}\n\nReturn ONLY JSON: {"reply":"one to three plain sentences telling the author what you did or asking one short question","title":"section title, or null if unchanged","body":"full section body, or null if unchanged"}\nBody format: plain paragraphs separated by a blank line; bullet lists with lines starting "- "; **bold** for key terms; no headings, tables or code. Write client-ready prose in a crisp, confident tone with no filler. Where the sources do not supply a needed fact, write [GAP: the specific question] instead of guessing. If the author only asks a question or you need more detail before writing, answer in reply and return null for title and body. When changing an existing draft, keep everything the author did not ask to change. No em dashes.`;
+      const o = await askJsonOnce(prompt);
+      if (typeof o.title === 'string' && o.title.trim()) draft.title = o.title.trim();
+      if (typeof o.body === 'string' && o.body.trim()) draft.body = o.body.trim();
+      msgs.push({ role: 'claude', text: S_(o.reply).trim() || 'Updated the section. See the preview.' });
+    } catch (e) { msgs.push({ role: 'claude', text: e.message || 'Something went wrong. Try again.', err: true }); }
+    busy = false; paint(); inp.focus();
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  const m = modal({ title: c0 ? 'Design Section With Claude' : 'New Section With Claude', body: h('div', { class: 'sc' }, log, h('div', { class: 'sc-in' }, inp, sendBtn), prev), actions: [{ label: 'Cancel' }, { el: addBtn }] });
+  m.el.querySelector('.modal').classList.add('wide'); paint(); setTimeout(() => inp.focus(), 60);
 }
 
 /* ============ process flows ============ */
