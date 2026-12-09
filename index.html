@@ -1204,7 +1204,7 @@ function wrapup(d) {
   const blocks = [h('div', { class: 'card wrap' }, h('div', { class: 'row' }, h('h3', {}, '1 · Open Gaps (' + gaps.length + ')'), h('span', { class: 'spacer' }), gaps.length ? h('button', { class: 'btn sm', onclick: () => copyText(gaps.map((g, i) => (i + 1) + '. ' + g.q).join('\n'), 'Questions copied') }, 'Copy as questions') : null),
     gaps.length ? h('div', { class: 'grow' }, gaps.map(g => h('div', { class: 'gi' }, h('div', { class: 'loc' }, g.loc), g.q))) : h('p', { class: 'muted' }, 'No open gaps. Resolve a gap by editing its text above; it drops off this list.'))];
   if (s4) {
-    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Where Your Notes Conflict (' + s4.conflicts.length + ')'),
+    blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Identified Conflicts (' + s4.conflicts.length + ')'),
       s4.conflicts.length ? h('div', { class: 'grow' }, s4.conflicts.map(c => h('div', { class: 'gi' }, h('b', {}, c.issue), h('div', {}, c.detail)))) : h('p', { class: 'muted' }, 'No conflicts found between your notes, the client documents and the draft.')));
     blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '3 · Assumptions with Delivery or Pricing Risk (' + s4.risks.length + ')'),
       s4.risks.length ? h('div', { class: 'grow' }, s4.risks.map(r => h('div', { class: 'rk' }, h('div', { class: 'row' }, h('span', { class: 'badge' + (r.risk === 'pricing' || r.risk === 'both' ? '' : ' soft') }, (r.risk || 'risk').toUpperCase()), h('b', {}, r.assumption)), h('div', { style: 'margin-top:4px' }, r.why), r.action ? h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Confirm / price in: ' + r.action) : null))) : h('p', { class: 'muted' }, 'None flagged.')));
