@@ -1203,7 +1203,7 @@ function dsPicker(t, onChange) {
   const wrap = h('div', { class: 'd-dsbar' });
   const draw = () => { const sel = h('select', { 'aria-label': 'Design system', onchange: e => { t.ds = e.target.value; draw(); onChange && onChange(); } }, Object.entries(DS).map(([k, v]) => h('option', { value: k, selected: (t.ds || 'slds') === k }, v.name)));
     const notes = (t.ds || 'slds') === 'custom' ? h('textarea', { rows: 4, placeholder: 'Describe or paste the design system: fonts, hex colors, component styles, spacing, tone. Claude follows only what you write here.', oninput: e => { t.ds_notes = e.target.value; onChange && onChange(); } }) : null; if (notes) notes.value = t.ds_notes || '';
-    wrap.replaceChildren(h('label', {}, 'Design System'), sel, notes); };
+    wrap.replaceChildren(...[h('label', {}, 'Design System'), sel, notes].filter(Boolean)); };
   draw(); return wrap;
 }
 function addMockModal(mocks) {
