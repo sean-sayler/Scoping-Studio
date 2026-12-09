@@ -276,8 +276,12 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-sugrow{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
 .d-vers{display:grid;gap:8px;max-height:340px;overflow:auto}
 .d-ver{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.d-pwrap{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:8px;background:#fff}
-.d-pdiag svg{display:block;max-width:none}
+.d-pwrap{margin:12px 0 4px;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;position:relative}
+.d-pdiag svg{display:block;max-width:100%}
+.d-pdiag .pstep:hover rect,.d-pdiag .pstep:hover polygon{stroke:#77B0CC;stroke-width:2.6}
+.d-pdiag .pstep:focus{outline:none}
+.d-pdiag .pstep:focus-visible rect,.d-pdiag .pstep:focus-visible polygon{stroke:#DC6732;stroke-width:2.6}
+.d-expand{position:absolute;top:8px;right:8px;z-index:2}
 .d-pdetail{margin-top:10px;border:1px solid var(--line);border-left:3px solid var(--soft);border-radius:8px;background:var(--tint);padding:10px 12px;display:grid;gap:6px;font-size:14px}
 .d-pdetail input,.d-pdetail textarea,.d-pdetail select{border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit;font-size:13.5px;background:#fff;width:100%}
 .d-pdetail select{width:auto;max-width:100%}
@@ -1280,36 +1284,41 @@ function procEdges(p) {
   p.steps.forEach((s, i) => { if (s.next === null) { if (i < p.steps.length - 1 && s.type !== 'end') E.push({ from: i, to: i + 1, label: '' }); } else s.next.forEach(n => { const j = idx.get(n.to); if (j != null && j !== i) E.push({ from: i, to: j, label: n.label || '' }); }); });
   return E;
 }
-const PNW = 172, PNH = 64, PDH = 92, PGAP = 64, PLH = 124, PLPAD = 16;
+const PNH = 60, PDH = 88, PLH = 120, PLPAD = 14, LANE_COL = ['#13294B', '#568CA8', '#32556C', '#77B0CC', '#8FA3B5', '#C5CFD7'];
 function wrapLines(t, max, maxLines) {
   const words = S_(t).trim().split(/\s+/).filter(Boolean); const L = []; let cur = '';
   words.forEach(w => { if ((cur + ' ' + w).trim().length > max && cur) { L.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }); if (cur) L.push(cur);
   if (L.length > maxLines) { L.length = maxLines; L[maxLines - 1] = L[maxLines - 1].replace(/.{0,2}$/, '') + '…'; } return L;
 }
 const xe = t => S_(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function elbow(sx, sy, tx, ty, mx) { const r = Math.min(9, Math.abs(ty - sy) / 2, Math.abs(mx - sx), Math.abs(tx - mx)); if (sy === ty || r < 2) return 'M' + sx + ' ' + sy + ' H' + tx; const d = ty > sy ? 1 : -1; return 'M' + sx + ' ' + sy + ' H' + (mx - r) + ' Q' + mx + ' ' + sy + ' ' + mx + ' ' + (sy + d * r) + ' V' + (ty - d * r) + ' Q' + mx + ' ' + ty + ' ' + (mx + r) + ' ' + ty + ' H' + tx; }
 function procSvg(p, sel) {
   const n = p.steps.length; if (!n) return '';
   const E = procEdges(p); const col = Array(n).fill(0);
   for (let i = 0; i < n; i++) E.forEach(e => { if (e.to === i && e.from < i) col[i] = Math.max(col[i], col[e.from] + 1); });
+  const cols = Math.max(...col) + 1, HD = 40, per = (1060 - HD - 40) / cols;
+  const NW = Math.round(Math.max(110, Math.min(176, per * 0.7))), GAP = Math.round(Math.max(36, per - NW)), fs = NW < 135 ? 10.5 : 11.5, cpl = Math.floor(NW / (fs * 0.62));
   const laneIdx = new Map(p.lanes.map((l, i) => [l.id, i])); const slot = Array(n).fill(0); const used = new Map(); const laneSlots = p.lanes.map(() => 1);
   p.steps.forEach((s, i) => { const li = laneIdx.get(s.lane) || 0; const k = li + ':' + col[i]; const c = used.get(k) || 0; used.set(k, c + 1); slot[i] = c; laneSlots[li] = Math.max(laneSlots[li], c + 1); });
   const laneH = laneSlots.map(c => Math.max(PLH, c * (PDH + 14) + PLPAD * 2)); const laneTop = []; let y = 0; laneH.forEach(h_ => { laneTop.push(y); y += h_; });
-  const maxCol = Math.max(...col); const HD = 130; const W = HD + 28 + (maxCol + 1) * (PNW + PGAP) - PGAP + 28, H = y;
-  const pos = p.steps.map((s, i) => { const li = laneIdx.get(s.lane) || 0; return { x: HD + 28 + col[i] * (PNW + PGAP) + PNW / 2, y: laneTop[li] + PLPAD + slot[i] * (PDH + 14) + PDH / 2, h: s.type === 'decision' ? PDH : PNH }; });
-  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + xe(p.title) + ' process flow" style="font-family:Montserrat,Segoe UI,Arial,sans-serif"><defs><marker id="ar' + xe(p.id) + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#32556C"/></marker></defs>';
-  p.lanes.forEach((l, i) => { o += '<rect x="0" y="' + laneTop[i] + '" width="' + W + '" height="' + laneH[i] + '" fill="' + (i % 2 ? '#F0F3F6' : '#fff') + '" stroke="#C5CFD7"/><rect x="0" y="' + laneTop[i] + '" width="' + HD + '" height="' + laneH[i] + '" fill="#13294B"/>';
-    const ls = wrapLines(l.name, 14, 4); ls.forEach((t, k) => { o += '<text x="' + HD / 2 + '" y="' + (laneTop[i] + laneH[i] / 2 + (k - (ls.length - 1) / 2) * 15 + 4) + '" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">' + xe(t) + '</text>'; }); });
-  E.forEach(e => { const A = pos[e.from], B = pos[e.to]; let d_, lx, ly;
-    if (e.from < e.to) { const sx = A.x + PNW / 2, tx = B.x - PNW / 2, mx = sx + PGAP / 2; d_ = A.y === B.y ? 'M' + sx + ' ' + A.y + ' H' + tx : 'M' + sx + ' ' + A.y + ' H' + mx + ' V' + B.y + ' H' + tx; lx = mx + 4; ly = B.y - 5; }
-    else { const yb = Math.max(A.y + A.h / 2, B.y + B.h / 2) + 12; d_ = 'M' + A.x + ' ' + (A.y + A.h / 2) + ' V' + yb + ' H' + B.x + ' V' + (B.y + B.h / 2); lx = (A.x + B.x) / 2; ly = yb - 4; }
-    o += '<path d="' + d_ + '" fill="none" stroke="#32556C" stroke-width="1.6"' + (e.from > e.to ? ' stroke-dasharray="5 4"' : '') + ' marker-end="url(#ar' + xe(p.id) + ')"/>';
-    if (e.label) o += '<text x="' + lx + '" y="' + ly + '" font-size="11" font-weight="700" fill="#32556C">' + xe(e.label) + '</text>'; });
-  p.steps.forEach((s, i) => { const P = pos[i], on = sel === s.id; const fill = on ? '#77B0CC' : '#fff';
-    o += '<g class="pstep" data-i="' + i + '" data-title="' + xe(s.title) + '" data-desc="' + xe(s.description) + '" tabindex="0" role="button" aria-label="Step ' + (i + 1) + ': ' + xe(s.title) + '" style="cursor:pointer">';
-    if (s.type === 'decision') o += '<polygon points="' + P.x + ',' + (P.y - PDH / 2) + ' ' + (P.x + PNW / 2) + ',' + P.y + ' ' + P.x + ',' + (P.y + PDH / 2) + ' ' + (P.x - PNW / 2) + ',' + P.y + '" fill="' + fill + '" stroke="#13294B" stroke-width="' + (on ? 2.5 : 1.5) + '"/>';
-    else o += '<rect x="' + (P.x - PNW / 2) + '" y="' + (P.y - PNH / 2) + '" width="' + PNW + '" height="' + PNH + '" rx="' + (s.type === 'start' || s.type === 'end' ? PNH / 2 : 8) + '" fill="' + fill + '" stroke="#13294B" stroke-width="' + (on ? 2.5 : 1.5) + '"/>';
-    const ls = wrapLines(s.title, s.type === 'decision' ? 15 : 22, s.type === 'decision' ? 3 : 3); ls.forEach((t, k) => { o += '<text x="' + P.x + '" y="' + (P.y + (k - (ls.length - 1) / 2) * 14 + 4) + '" text-anchor="middle" font-size="11.5" font-weight="600" fill="#13294B">' + xe(t) + '</text>'; });
-    o += '<circle cx="' + (P.x - PNW / 2 + (s.type === 'decision' ? 28 : 4)) + '" cy="' + (P.y - (s.type === 'decision' ? PDH / 2 - 22 : PNH / 2 - 2)) + '" r="11" fill="#13294B"/><text x="' + (P.x - PNW / 2 + (s.type === 'decision' ? 28 : 4)) + '" y="' + (P.y - (s.type === 'decision' ? PDH / 2 - 26 : PNH / 2 - 6)) + '" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">' + (i + 1) + '</text></g>'; });
+  const W = HD + 20 + cols * (NW + GAP) - GAP + 20, H = y; const id = xe(p.id);
+  const pos = p.steps.map((s, i) => { const li = laneIdx.get(s.lane) || 0; return { x: HD + 20 + col[i] * (NW + GAP) + NW / 2, y: laneTop[li] + PLPAD + slot[i] * (PDH + 14) + PDH / 2, h: s.type === 'decision' ? PDH : PNH, li }; });
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" style="display:block;width:100%;height:auto;font-family:Montserrat,Segoe UI,Arial,sans-serif" role="img" aria-label="' + xe(p.title) + ' process flow"><defs><marker id="ar' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#32556C"/></marker><filter id="sh' + id + '" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#13294B" flood-opacity=".22"/></filter><pattern id="gd' + id + '" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".9" fill="#D3DAE2"/></pattern></defs>';
+  o += '<rect width="' + W + '" height="' + H + '" fill="#fff"/><rect x="' + HD + '" width="' + (W - HD) + '" height="' + H + '" fill="url(#gd' + id + ')"/>';
+  p.lanes.forEach((l, i) => { const c = LANE_COL[i % LANE_COL.length], light = i % LANE_COL.length >= 4; o += '<rect x="0" y="' + laneTop[i] + '" width="' + W + '" height="' + laneH[i] + '" fill="none" stroke="#B9C5D0"/><rect x="0" y="' + laneTop[i] + '" width="' + HD + '" height="' + laneH[i] + '" fill="' + c + '"/>';
+    const t = wrapLines(l.name, Math.max(10, Math.floor(laneH[i] / 7.5)), 2); t.forEach((x, k) => { o += '<text transform="translate(' + (HD / 2 + (k - (t.length - 1) / 2) * 14 + 4) + ' ' + (laneTop[i] + laneH[i] / 2) + ') rotate(-90)" text-anchor="middle" fill="' + (light ? '#13294B' : '#fff') + '" font-size="12" font-weight="700">' + xe(x) + '</text>'; }); });
+  E.forEach(e => { const A = pos[e.from], B = pos[e.to]; let d_, lx, ly, lw = 0;
+    if (e.from < e.to) { const sx = A.x + NW / 2, tx = B.x - NW / 2, mx = sx + GAP / 2; d_ = elbow(sx, A.y, tx, B.y, mx); lx = A.y === B.y ? (sx + tx) / 2 : mx; ly = A.y === B.y ? A.y - 7 : (A.y + B.y) / 2 + 3; }
+    else { const yb = Math.max(A.y + A.h / 2, B.y + B.h / 2) + 14; d_ = 'M' + A.x + ' ' + (A.y + A.h / 2) + ' V' + (yb - 8) + ' Q' + A.x + ' ' + yb + ' ' + (A.x - 8) + ' ' + yb + ' H' + (B.x + 8) + ' Q' + B.x + ' ' + yb + ' ' + B.x + ' ' + (yb - 8) + ' V' + (B.y + B.h / 2); lx = (A.x + B.x) / 2; ly = yb - 5; }
+    o += '<path d="' + d_ + '" fill="none" stroke="#32556C" stroke-width="1.6" stroke-linejoin="round"' + (e.from > e.to ? ' stroke-dasharray="5 4"' : '') + ' marker-end="url(#ar' + id + ')"/>';
+    if (e.label) { const w = e.label.length * 6.4 + 10; o += '<rect x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="14" rx="7" fill="#fff" stroke="#C5CFD7"/><text x="' + lx + '" y="' + (ly + 0.5) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#32556C">' + xe(e.label) + '</text>'; } });
+  p.steps.forEach((s, i) => { const P = pos[i], on = sel === s.id, c = LANE_COL[P.li % LANE_COL.length]; const dark = s.type === 'start' || s.type === 'end'; const fill = on ? '#DCEBF3' : s.type === 'decision' ? '#EAF2F7' : dark ? '#13294B' : '#fff'; const stroke = on ? '#13294B' : '#32556C';
+    o += '<g class="pstep" data-i="' + i + '" data-title="' + xe(s.title) + '" data-desc="' + xe(s.description) + '" tabindex="0" role="button" aria-label="Step ' + (i + 1) + ': ' + xe(s.title) + '" style="cursor:pointer"><title>' + xe(s.title) + '</title>';
+    if (s.type === 'decision') o += '<polygon filter="url(#sh' + id + ')" points="' + P.x + ',' + (P.y - PDH / 2) + ' ' + (P.x + NW / 2) + ',' + P.y + ' ' + P.x + ',' + (P.y + PDH / 2) + ' ' + (P.x - NW / 2) + ',' + P.y + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (on ? 2.6 : 1.5) + '"/>';
+    else { o += '<rect filter="url(#sh' + id + ')" x="' + (P.x - NW / 2) + '" y="' + (P.y - PNH / 2) + '" width="' + NW + '" height="' + PNH + '" rx="' + (dark ? PNH / 2 : 7) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (on ? 2.6 : 1.5) + '"/>'; if (!dark) o += '<rect x="' + (P.x - NW / 2) + '" y="' + (P.y - PNH / 2 + 7) + '" width="4" height="' + (PNH - 14) + '" rx="2" fill="' + c + '"/>'; }
+    const ls = wrapLines(s.title, s.type === 'decision' ? Math.floor(cpl * 0.7) : cpl, 3); ls.forEach((t, k) => { o += '<text x="' + (P.x + (dark || s.type === 'decision' ? 0 : 2)) + '" y="' + (P.y + (k - (ls.length - 1) / 2) * (fs + 2.5) + fs * 0.35) + '" text-anchor="middle" font-size="' + fs + '" font-weight="600" fill="' + (dark ? '#fff' : '#13294B') + '">' + xe(t) + '</text>'; });
+    const bx = P.x - NW / 2 + (s.type === 'decision' ? 24 : 2), by = P.y - (s.type === 'decision' ? PDH / 2 - 20 : PNH / 2 + 1);
+    o += '<circle cx="' + bx + '" cy="' + by + '" r="9.5" fill="' + (dark ? '#77B0CC' : '#13294B') + '" stroke="#fff" stroke-width="1.5"/><text x="' + bx + '" y="' + (by + 3.6) + '" text-anchor="middle" font-size="10" font-weight="800" fill="' + (dark ? '#13294B' : '#fff') + '">' + (i + 1) + '</text></g>'; });
   return o + '</svg>';
 }
 async function askJsonOnce(prompt) {
@@ -1384,6 +1393,12 @@ function addProcessModal(d) {
       } }] });
   load(false);
 }
+function expandProc(p) {
+  const info = h('div', { class: 'd-pdetail' }, 'Click a step to see its description.'); const box = h('div', {});
+  const draw = sel => { box.innerHTML = procSvg(p, sel); box.querySelectorAll('.pstep').forEach(g => g.addEventListener('click', () => { const st = p.steps[+g.getAttribute('data-i')]; info.replaceChildren(h('b', {}, st.title), h('p', {}, st.description || 'No description.')); draw(st.id); })); };
+  draw(null); const m = modal({ title: p.title || 'Process', body: h('div', {}, box, info), actions: [{ label: 'Close' }] });
+  const el = m.el.querySelector('.modal'); el.style.maxWidth = 'min(1280px, 96vw)'; el.style.width = '96vw'; el.style.maxHeight = '94vh'; el.style.overflow = 'auto';
+}
 function processCard(d, p, i, list) {
   ensureProc(p); const busy = S.procBusy.has(p.id); const sel = () => p.steps.find(x => x.id === S.selStep[p.id]);
   const dg = h('div', { class: 'd-pdiag' }); const detail = h('div', { class: 'd-pdetail' }); const tiles = h('div', {});
@@ -1431,7 +1446,7 @@ function processCard(d, p, i, list) {
         h('button', { class: 'btn sm dark', disabled: busy || !p.steps.length, onclick: () => genProcess(d, p, 'steps') }, busy ? 'Working' : 'Update Diagram From Steps'),
         h('button', { class: 'btn sm', disabled: busy, onclick: () => genProcess(d, p, 'description') }, 'Generate From Description')),
       h('input', { type: 'text', class: 'd-dir', placeholder: 'Optional direction for Claude (e.g. show the approval loop, split by actor)', value: p.direction || '', 'aria-label': 'Direction for Claude', onchange: e => { p.direction = e.target.value; onEdit(); } }))),
-    h('div', { class: 'd-pwrap' }, dg), detail);
+    h('div', { class: 'd-pwrap' }, S.static || !p.steps.length ? null : h('button', { class: 'btn sm d-expand', onclick: () => expandProc(p) }, 'Expand'), dg), detail);
 }
 function buildDoc(d) {
   const s1 = d.s1, s2 = d.s2, s3 = d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
