@@ -1152,7 +1152,7 @@ function fileToJpeg(file) {
     im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('That file could not be read as an image')); }; im.src = url; });
 }
 function mockPrompt(d, m) {
-  const s1 = d.s1, ds = DS[s1.mock_ds || 'slds'], spec = (s1.mock_ds || 'slds') === 'custom' ? (s1.mock_ds_notes || '').trim() : ds.spec;
+  const s1 = d.s1, key = m.ds || 'slds', ds = DS[key] || DS.slds, spec = key === 'custom' ? (m.ds_notes || '').trim() : ds.spec;
   return `You are designing a client-facing UI mock up for a Salesforce proposal. Customer: ${d.customer}. Salesforce implementation: ${d.impl}.
 Return ONE self-contained HTML document and nothing else (no markdown fences, no commentary).
 Hard rules: no JavaScript, no external fonts, images, scripts or links; use inline CSS in a <style> block, and inline SVG for icons. The page must render at exactly ${MOCK_W}px wide and ${MOCK_H}px high (body margin 0; overflow hidden). Show one screen only.
@@ -1192,16 +1192,25 @@ function mockCard(d, m, i, mocks) {
     preview,
     h('div', { class: 'd-why' }, ed(m, 'description', { ph: 'What it shows and who uses it' })),
     S.static ? null : h('div', { class: 'd-mockctl' },
+      dsPicker(m, onEdit),
       h('input', { type: 'text', class: 'd-dir', placeholder: 'Optional direction for Claude (e.g. two columns, show consent status)', value: m.direction || '', 'aria-label': 'Direction for Claude', onchange: e => { m.direction = e.target.value; onEdit(); } }),
       h('div', { class: 'row' }, fi,
         h('button', { class: 'btn sm', onclick: () => fi.click() }, 'Upload Image'),
         h('button', { class: 'btn sm dark', disabled: busy, onclick: () => generateMock(d, m) }, busy ? 'Generating' : (m.html ? 'Regenerate With Claude' : 'Generate With Claude')),
         (m.html || img) ? h('button', { class: 'btn sm', onclick: () => clearMock(m) }, 'Clear Preview') : null)));
 }
-function mockDsBar(s1) {
-  if (S.static) return null; const sel = h('select', { 'aria-label': 'Design system', onchange: e => { s1.mock_ds = e.target.value; onEdit(); rerender(); } }, Object.entries(DS).map(([k, v]) => h('option', { value: k, selected: (s1.mock_ds || 'slds') === k }, v.name)));
-  const notes = (s1.mock_ds || 'slds') === 'custom' ? h('textarea', { rows: 4, placeholder: "Describe or paste the design system: fonts, hex colors, component styles, spacing, tone. Claude follows only what you write here.", oninput: e => { s1.mock_ds_notes = e.target.value; onEdit(); } }) : null; if (notes) notes.value = s1.mock_ds_notes || '';
-  return h('div', { class: 'd-dsbar' }, h('label', {}, 'Design system for generated mock ups'), sel, notes);
+function dsPicker(t, onChange) {
+  const wrap = h('div', { class: 'd-dsbar' });
+  const draw = () => { const sel = h('select', { 'aria-label': 'Design system', onchange: e => { t.ds = e.target.value; draw(); onChange && onChange(); } }, Object.entries(DS).map(([k, v]) => h('option', { value: k, selected: (t.ds || 'slds') === k }, v.name)));
+    const notes = (t.ds || 'slds') === 'custom' ? h('textarea', { rows: 4, placeholder: 'Describe or paste the design system: fonts, hex colors, component styles, spacing, tone. Claude follows only what you write here.', oninput: e => { t.ds_notes = e.target.value; onChange && onChange(); } }) : null; if (notes) notes.value = t.ds_notes || '';
+    wrap.replaceChildren(h('label', {}, 'Design System'), sel, notes); };
+  draw(); return wrap;
+}
+function addMockModal(mocks) {
+  const m = { id: uid(), title: '', description: '', ds: (mocks.length && mocks[mocks.length - 1].ds) || 'slds', ds_notes: (mocks.length && mocks[mocks.length - 1].ds_notes) || '' };
+  const ti = h('input', { type: 'text', placeholder: 'e.g. Patient console, Quote approval screen' }); const de = h('textarea', { rows: 3, placeholder: 'What it shows and who uses it (optional)' });
+  modal({ title: 'Add Mock Up', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' }, h('label', { class: 'small', style: 'font-weight:700' }, 'Screen or experience'), ti, h('label', { class: 'small', style: 'font-weight:700' }, 'Description'), de, dsPicker(m)),
+    actions: [{ label: 'Cancel' }, { label: 'Add Mock Up', kind: 'dark', onClick: () => { if (!ti.value.trim()) { toast('Name the screen first'); return false; } m.title = ti.value.trim(); m.description = de.value.trim(); mocks.push(m); onEdit(); rerender(); } }] });
 }
 function buildDoc(d) {
   const s1 = d.s1, s2 = d.s2, s3 = d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
@@ -1236,9 +1245,8 @@ function buildDoc(d) {
         h('div', { class: 'd-why' }, ed(x, 'rationale', { single: true }))))),
       ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))),
       (S.static && !mocks.length) ? null : h('h3', { id: 'd-mock', class: 'd-anchor' }, 'Mock Ups'),
-      mockDsBar(s1),
       mocks.length ? h('div', { class: 'd-grid2' }, mocks.map((m, i) => mockCard(d, m, i, mocks))) : (S.static ? null : h('p', { class: 'd-why' }, 'No mock ups yet. Add one for each key screen or experience to show the client.')),
-      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { mocks.push({ id: uid(), title: '', description: '' }); onEdit(); rerender(); } }, '+ Add Mock Up'))),
+      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { addMockModal(mocks); } }, '+ Add Mock Up'))),
       s1.glossary.length ? ui(h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s1.glossary.length + ')'), h('div', { class: 'glos' }, s1.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null))))) : null));
   }
   if (s2) {
