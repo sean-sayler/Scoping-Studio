@@ -1104,7 +1104,7 @@ function draftView() {
     h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
     h('span', { class: 'spacer' }),
     S.prevJson ? h('button', { class: 'btn sm', onclick: restorePrev, disabled: busy }, 'Restore previous') : null,
-    h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise' : 'Revise'));
+    h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
   const parts = [h('div', { class: 'small muted', style: 'margin-bottom:10px' }, (d.mode === 'outline' ? 'Outline' : 'Full draft') + ' · generated ' + ago(d.generatedAt) + ' · ' + d.customer + ' · click any text to edit' + (d.docs && d.docs.length ? ' · ' + d.docs.length + ' document(s) used' : '')), tb];
   if (S.reviseOpen) parts.push(reviseCard(busy));
   if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Condensed to fit: ' + d.trimmed.join(', ') + '. Remove less relevant documents on the Inputs tab for fuller coverage.'));
@@ -1116,7 +1116,7 @@ function draftView() {
 function reviseCard(busy) {
   const sel = h('select', {}, h('option', { value: '' }, 'Choose section…'), ...STAGES.map(([k, n]) => h('option', { value: k }, k === 's4' ? 'Review (re-run gaps, conflicts, risks)' : n)));
   const ins = h('textarea', { rows: 3, placeholder: 'What should change? e.g. "Lead the summary with the compliance outcome", "Pillar 3 is too technical", "Merge pillars 4 and 5". Leave blank to regenerate the section from your notes.' });
-  return h('div', { class: 'card' }, h('h2', {}, 'Revise a section'), h('p', { class: 'hint' }, 'Applies your instruction to one section without touching the others. Your manual edits in that section are used as the starting point when you give an instruction.'),
+  return h('div', { class: 'card' }, h('h2', {}, 'Revise Section'), h('p', { class: 'hint' }, 'Applies your instruction to one section without touching the others. Your manual edits in that section are used as the starting point when you give an instruction.'),
     h('div', { class: 'grid2' }, h('div', {}, h('label', { class: 'l' }, 'Section'), sel), h('div', {})), h('div', { style: 'height:10px' }), ins,
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn dark', disabled: busy, onclick: () => { if (!sel.value) { toast('Choose a section first'); return; } const bad = validate(); if (bad) { S.tab = 'inputs'; renderTop(); renderPage(); return; } reviseSection(sel.value, ins.value.trim()); } }, 'Apply')));
 }
