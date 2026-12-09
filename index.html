@@ -238,6 +238,75 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 @media(max-width:900px){.proj #w-customer,.proj .w-web,.proj #w-impl{grid-column:1;grid-row:auto}}
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto}.plist{max-height:220px;overflow:auto}.top{position:static;padding:14px 18px 0}.page{padding:18px}.grid2,.cats{grid-template-columns:1fr}.strip{grid-template-columns:1fr 1fr}}
 </style>
+
+<style id="doc-css">
+.doc{--navy:#13294B;--soft:#77B0CC;--orange:#DC6732;--ink:#13294B;--muted:#32556C;--tint:#F0F3F6;--line:#C5CFD7;--mid:#568CA8;font:15px/1.6 Montserrat,"Segoe UI",Arial,sans-serif;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:22px}
+.doc *{box-sizing:border-box;min-width:0}
+.doc p{margin:0 0 .7em}
+.doc ul{margin:0 0 .5em;padding-left:20px}
+.doc .ed-in{color:#13294B}
+.d-band{padding:clamp(22px,3.4vw,42px) clamp(18px,3.4vw,44px)}
+.d-hero{background:var(--navy);color:#fff;padding-bottom:26px}
+.d-pill{display:inline-block;border:1px solid var(--soft);color:var(--soft);border-radius:4px;padding:2px 10px;font-size:12.5px;font-weight:600}
+.d-hero h1{font-size:clamp(26px,3.6vw,42px);line-height:1.08;letter-spacing:-.02em;font-weight:800;margin:10px 0 12px}
+.d-hero .meta{color:var(--line);font-size:13.5px;margin:0 0 12px}
+.d-hero .lede{font-size:17px;max-width:74ch;color:#fff}
+.d-hero .ed:hover{background:rgba(255,255,255,.1)}
+.d-route{background:var(--navy);padding:0 clamp(18px,3.4vw,44px) 30px}
+.d-routebox{margin:0;background:var(--tint);border-radius:8px;padding:16px;color:var(--navy)}
+.d-routebox .diag{border:0;padding:0;background:transparent;overflow-x:auto;text-align:center}
+.d-routebox .diag svg{max-width:100%;height:auto}
+.d-routebox .cap{font-size:13.5px;color:var(--muted);margin-top:10px}
+.d-toc{display:flex;gap:6px;overflow-x:auto;padding:8px clamp(18px,3.4vw,44px);border-bottom:1px solid var(--line);background:#fff}
+.d-toc a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:13.5px;padding:8px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.d-toc a:hover,.d-toc a:focus-visible{background:var(--tint);outline:2px solid var(--soft)}
+.d-sec{scroll-margin-top:150px}
+.d-sec.alt{background:var(--tint)}
+.d-anchor{scroll-margin-top:150px}
+.doc h2{font-size:clamp(22px,2.4vw,28px);font-weight:800;letter-spacing:-.01em;margin:0;line-height:1.15}
+.doc h3{font-size:17px;font-weight:600;margin:26px 0 8px}
+.d-h2row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.d-grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin-top:16px}
+.d-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;margin-top:10px}
+.d-card{border:1px solid var(--line);border-radius:8px;padding:16px 18px;background:#fff}
+.d-card h4{margin:0 0 6px;font-size:15.5px;font-weight:700}
+.d-card p,.d-card li{font-size:14.5px}
+.d-split{display:flex;gap:8px;align-items:flex-start}
+.d-why{font-size:14px;color:var(--muted)}
+.d-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:12px;margin:18px 0 4px}
+.d-fig{border-left:3px solid var(--soft);padding:2px 0 2px 12px;position:relative}
+.d-fig b{display:block;font-size:clamp(24px,3vw,32px);font-weight:800;line-height:1.1}
+.d-fig span{font-size:13.5px;color:var(--muted)}
+.d-tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.d-tbl th{text-align:left;background:var(--navy);color:#fff;padding:9px 10px;font-weight:700;font-size:13px}
+.d-tbl td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;background:#fff}
+.d-wrapx{overflow-x:auto;border-radius:6px}
+.d-pillars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-top:16px}
+.d-pc{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;display:flex;flex-direction:column}
+.d-pc .hd{display:grid;grid-template-columns:44px 1fr;gap:14px;padding:16px 18px;flex:1}
+.d-num{width:40px;height:40px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;font-size:17px;display:grid;place-items:center}
+.d-pt{font-size:18px;font-weight:800;letter-spacing:-.01em;line-height:1.25}
+.d-pd{margin-top:4px;font-size:14.5px}
+.d-pg{margin-top:6px}
+.d-trace{font-size:12px;color:var(--muted);margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.d-tgbar{border-top:1px solid var(--line);background:var(--tint);padding:8px 18px}
+.d-tgbar .tg{all:unset;cursor:pointer;font-weight:700;font-size:12.5px;color:var(--muted)}
+.d-tgbar .tg:focus-visible{outline:2px solid var(--soft)}
+.d-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;padding:12px 18px 16px;background:var(--tint);border-top:1px solid var(--line)}
+.d-tile{background:#fff;border:1px solid var(--line);border-left:3px solid var(--soft);border-radius:6px;padding:7px 10px;font-weight:600;font-size:13px;color:var(--muted);display:flex;gap:6px;justify-content:space-between;align-items:flex-start}
+.d-tile.bad{border-left-color:var(--orange)}
+.d-li{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px dashed var(--line);font-size:14.5px}
+.d-card h4+.d-li{border-top:0}
+.d-li>div:not(.ed){flex:1}
+.d-li .ed{flex:1}
+.d-flag{margin-right:6px;white-space:nowrap}
+.d-foot{background:var(--navy);color:var(--line);font-size:13.5px}
+.d-foot b{color:#fff}
+.d-foot p{margin:0 0 6px}
+.doc .gap{background:rgba(220,103,50,.14);border-bottom:2px solid var(--orange);border-radius:3px;padding:0 3px;font-weight:600}
+.doc .tagtxt{background:var(--navy);color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;letter-spacing:.04em}
+.d-hero .tagtxt{background:var(--soft);color:var(--navy)}
+</style>
 </head>
 <body>
 <div class="app">
@@ -739,6 +808,7 @@ TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architect
 {
  "glossary":[{"term":"canonical name","note":"meaning in this proposal, max 12 words"}],
  "summary":"3-5 sentences. Open with the business problem in the customer's terms, then the solution approach.",
+ "key_facts":[{"value":"short figure, e.g. 11 or ~300","label":"what it counts, max 5 words"}],
  "capabilities":"Capabilities in scope and how they work together, outcome first.",
  "data_model":"Key objects/entities and relationships, identity and matching, data sources and dependencies. Only what the sources support.",
  "integrations":"Integration landscape: surrounding systems and how data moves between them and Salesforce, with direction. If none appear in the sources, say so in one sentence and add a GAP.",
@@ -746,6 +816,7 @@ TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architect
  "design_points":[{"point":"a design decision","rationale":"one line tied to a business need"}],
  "architecture":{"mermaid_lines":["flowchart LR","..."],"description":"2-4 sentences describing the diagram for a reader who cannot see it"}
 }
+Key facts: 0-5 headline quantities that appear verbatim in the sources (sites, currencies, systems, users, volumes). Never estimate or round up. Use an empty array if the sources give none.
 Glossary: 6-15 canonical names for capabilities, systems and key objects that appear in the sources. Design points: 3-7.
 Mermaid rules: use "flowchart LR"; node ids are plain alphanumerics (A, B, SFDC1); every label in double quotes, e.g. A["Salesforce Health Cloud"]; edge labels in quotes, e.g. A -->|"Patient data"| B; group with subgraph "Salesforce" and "Surrounding systems" where useful; include ONLY systems named in the sources; no parentheses, semicolons or special characters outside quoted labels.
 
@@ -829,7 +900,7 @@ Instruction: ${instr}
 }
 
 /* ============ normalizers ============ */
-function norm1(o) { const a = o.architecture || {}; return { glossary: A_(o.glossary).map(g => ({ term: S_(g.term), note: S_(g.note) })), summary: T_(o.summary), capabilities: T_(o.capabilities), data_model: T_(o.data_model), integrations: T_(o.integrations),
+function norm1(o) { const a = o.architecture || {}; return { glossary: A_(o.glossary).map(g => ({ term: S_(g.term), note: S_(g.note) })), summary: T_(o.summary), key_facts: A_(o.key_facts).map(f => ({ value: S_(f.value), label: S_(f.label) })).filter(f => f.value.trim()), capabilities: T_(o.capabilities), data_model: T_(o.data_model), integrations: T_(o.integrations),
   data_flows: A_(o.data_flows).map(f => ({ from: S_(f.from), to: S_(f.to), data: S_(f.data), mechanism: S_(f.mechanism) })), design_points: A_(o.design_points).map(x => ({ point: S_(x.point), rationale: S_(x.rationale) })),
   architecture: { mermaid: A_(a.mermaid_lines).length ? A_(a.mermaid_lines).map(S_).join('\n') : S_(a.mermaid), description: T_(a.description) } }; }
 function norm2(o) { return { pillars: A_(o.pillars).map((p, i) => ({ n: i + 1, title: S_(p.title), description: S_(p.description), traces_to: S_(p.traces_to), tiles: A_(p.tiles).map(S_), gaps: A_(p.gaps).map(S_) })) }; }
@@ -952,6 +1023,7 @@ function genStrip() {
 }
 function onEdit() { S.draft.qaDirty = true; queueDraft(); clearTimeout(onEdit.t); onEdit.t = setTimeout(wrapRefresh, 400); }
 function ed(obj, key, o = {}) {
+  if (S.static) { const v = S_(obj[key]); const el = h(o.single ? 'span' : 'div', { class: o.cls || '' }); if (v.trim()) el.append(o.single ? tokens(v) : rich(v)); return el; }
   const box = h('div', { class: 'ed ' + (o.cls || ''), tabindex: '0', role: 'textbox', 'aria-label': o.label || 'Editable text. Press Enter to edit.' });
   const paint = () => { box.replaceChildren(); const v = obj[key]; if (!v || !S_(v).trim()) box.append(h('span', { class: 'ph' }, o.ph || 'Click to add')); else box.append(o.single ? tokens(S_(v)) : rich(S_(v))); };
   const start = () => {
@@ -988,6 +1060,7 @@ function draftView() {
     h('button', { class: 'btn primary', onclick: startGenerate, disabled: busy }, 'Regenerate Draft'),
     h('button', { class: 'btn dark', onclick: () => copyText(toMarkdown(d, S.includeReview), 'Markdown copied') }, 'Copy all'),
     h('button', { class: 'btn', onclick: () => copyFormatted(d) }, 'Copy formatted'),
+    h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
     h('button', { class: 'btn', onclick: () => saveDownload((d.customer || 'proposal').replace(/[^\w-]+/g, '_') + '-scoping-sections.md', toMarkdown(d, S.includeReview), 'text/markdown') }, 'Download .md'),
     h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
     h('span', { class: 'spacer' }),
@@ -998,7 +1071,7 @@ function draftView() {
   if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Condensed to fit: ' + d.trimmed.join(', ') + '. Remove less relevant documents on the Inputs tab for fuller coverage.'));
   if (d.qaStale) parts.push(h('div', { class: 'banner warn' }, 'Sections changed since the review ran. Re-run the review (Revise → Review) so gaps, conflicts and risks are current. Pillars and Out of Scope should also be checked against any changed Solution Design.'));
   parts.push(genStrip());
-  if (d.s1) parts.push(sec1(d)); if (d.s2) parts.push(sec2(d)); if (d.s3) parts.push(sec3(d)); if (d.s4 || d.s3) parts.push(h('div', { id: 'wrapup' }, wrapup(d)));
+  if (d.s1 || d.s2 || d.s3) parts.push(buildDoc(d)); if (d.s4 || d.s3) parts.push(h('div', { id: 'wrapup' }, wrapup(d)));
   return h('div', {}, parts);
 }
 function reviseCard(busy) {
@@ -1011,29 +1084,88 @@ function reviseCard(busy) {
 function restorePrev() {
   try { const cur = JSON.stringify(S.draft); S.draft = JSON.parse(S.prevJson); S.prevJson = cur; queueDraft(); rerender(); toast('Restored the previous version'); } catch (e) { toast('Nothing to restore'); }
 }
-function secWrap(num, title, key, d, body) {
-  return h('section', { class: 'sec', 'aria-label': title }, h('div', { class: 'sechead' }, h('div', {}, h('div', { class: 'k' }, 'Section ' + num), h('h2', {}, title)), h('span', { class: 'spacer' }),
-    h('button', { class: 'btn sm', onclick: () => copyText(sectionMd(d, key), title + ' copied') }, 'Copy')), h('div', { class: 'secbody' }, body));
+const ui = n => S.static ? null : n;
+function delBtn(fn, label) { return S.static ? null : h('button', { class: 'x', title: 'Remove', 'aria-label': label || 'Remove', onclick: fn }, '×'); }
+function flagChip(item, flag, label) {
+  if (!item[flag]) return null;
+  if (S.static) return h('span', { class: 'tagtxt d-flag' }, '[' + label + ']');
+  return h('button', { class: 'chipbtn', title: 'Click to clear once confirmed with the client or team', onclick: e => { e.stopPropagation(); item[flag] = false; onEdit(); rerender(); } }, label);
 }
-function sub(title, ...kids) { return h('div', { class: 'blk' }, h('h3', {}, title), ...kids); }
-function delBtn(fn, label) { return h('button', { class: 'x', title: 'Remove', 'aria-label': label || 'Remove', onclick: fn }, '×'); }
-function sec1(d) {
-  const s = d.s1; const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s.architecture.mermaid;
-  setTimeout(() => renderDiagram(box, s.architecture.mermaid), 0);
-  return secWrap(1, 'Solution Design', 's1', d, [
-    sub('Summary', ed(s, 'summary', { label: 'Summary' })),
-    sub('Capabilities in scope', ed(s, 'capabilities')),
-    sub('Data model and dependencies', ed(s, 'data_model')),
-    sub('Integration landscape and data flows', ed(s, 'integrations'),
-      s.data_flows.length ? h('table', { class: 'flows' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Data', 'Mechanism', ''].map(x => h('th', {}, x)))),
-        h('tbody', {}, s.data_flows.map((f, i) => h('tr', {}, ['from', 'to', 'data', 'mechanism'].map(k => h('td', {}, ed(f, k, { single: true, ph: '—' }))), h('td', {}, delBtn(() => { s.data_flows.splice(i, 1); onEdit(); rerender(); }, 'Remove flow')))))) : null,
-      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s.data_flows.push({ from: '', to: '', data: '', mechanism: '' }); onEdit(); rerender(); } }, '+ Add flow'))),
-    sub('Key design points', h('div', { class: 'dps' }, s.design_points.map((x, i) => h('div', { class: 'dp' }, h('div', { style: 'display:flex;gap:8px' }, h('div', { style: 'flex:1' }, h('b', {}, ed(x, 'point', { single: true })), h('div', { class: 'small muted' }, h('span', { style: 'font-weight:700' }, 'Why: '), ed(x, 'rationale', { single: true, cls: '' }))), delBtn(() => { s.design_points.splice(i, 1); onEdit(); rerender(); }, 'Remove design point')))),
-      h('div', {}, h('button', { class: 'btn sm', onclick: () => { s.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add design point')))),
-    sub('Architecture', box, h('div', { style: 'margin-top:10px' }, ed(s.architecture, 'description', { ph: 'Describe the diagram' })),
-      h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render')))),
-    s.glossary.length ? h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s.glossary.length + ')'), h('div', { class: 'glos' }, s.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null)))) : null
-  ]);
+function dcard(title, ...kids) { return h('div', { class: 'd-card' }, h('h4', {}, title), ...kids); }
+function h2row(title, key, d) { return h('div', { class: 'd-h2row' }, h('h2', {}, title), ui(h('button', { class: 'btn sm', onclick: () => copyText(sectionMd(d, key), title + ' copied') }, 'Copy Section'))); }
+function scrollToId(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function buildDoc(d) {
+  const s1 = d.s1, s2 = d.s2, s3 = d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
+  const when = new Date(d.generatedAt).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+  const kids = [];
+  kids.push(h('header', { class: 'd-band d-hero' }, h('span', { class: 'd-pill' }, (d.mode === 'outline' ? 'Outline' : 'Draft') + ' · ' + when),
+    h('h1', {}, ed(d, 'title', { single: true, cls: 'd-h1', ph: 'Document title' })),
+    h('p', { class: 'meta' }, 'Salesforce implementation: ' + d.impl),
+    s1 ? h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' })) : null));
+  if (s1 && !(S.static && !S.staticSvg)) {
+    const box = h('div', { class: 'diag' }); const code = h('textarea', { rows: 9 }); code.value = s1.architecture.mermaid;
+    if (S.static) box.innerHTML = S.staticSvg; else setTimeout(() => renderDiagram(box, s1.architecture.mermaid), 0);
+    kids.push(h('div', { class: 'd-route' }, h('figure', { class: 'd-routebox' }, box,
+      h('figcaption', { class: 'cap' }, ed(s1.architecture, 'description', { ph: 'Describe the diagram' })),
+      ui(h('details', {}, h('summary', {}, 'Edit diagram code (Mermaid)'), code, h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn sm', onclick: () => { s1.architecture.mermaid = code.value; onEdit(); renderDiagram(box, code.value); } }, 'Re-render')))))));
+  }
+  const toc = []; if (s1) toc.push(['d-s1', 'Solution Design']); if (s2) toc.push(['d-s2', 'Engagement Pillars']); if (s3) toc.push(['d-s3', 'Assumptions'], ['d-oos', 'Out of Scope']);
+  kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
+  if (s1) {
+    const facts = s1.key_facts || (s1.key_facts = []);
+    kids.push(h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Design', 's1', d),
+      facts.length ? h('div', { class: 'd-figs' }, facts.map((f, i) => h('div', { class: 'd-fig' }, h('b', {}, ed(f, 'value', { single: true })), h('span', {}, ed(f, 'label', { single: true })), delBtn(() => { facts.splice(i, 1); onEdit(); rerender(); }, 'Remove fact')))) : null,
+      h('div', { class: 'd-grid3' }, dcard('Capabilities in scope', ed(s1, 'capabilities')), dcard('Data model and dependencies', ed(s1, 'data_model')), dcard('Integration landscape', ed(s1, 'integrations'))),
+      (s1.data_flows.length || !S.static) ? h('div', {}, h('h3', {}, 'Data flows'),
+        s1.data_flows.length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Data', 'Mechanism'].concat(S.static ? [] : ['']).map(x => h('th', {}, x)))),
+          h('tbody', {}, s1.data_flows.map((f, i) => h('tr', {}, ['from', 'to', 'data', 'mechanism'].map(k => h('td', {}, ed(f, k, { single: true, ph: '—' }))), S.static ? null : h('td', {}, delBtn(() => { s1.data_flows.splice(i, 1); onEdit(); rerender(); }, 'Remove flow'))))))) : null,
+        ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s1.data_flows.push({ from: '', to: '', data: '', mechanism: '' }); onEdit(); rerender(); } }, '+ Add Flow')))) : null,
+      h('h3', {}, 'Key design points'),
+      h('div', { class: 'd-grid3' }, s1.design_points.map((x, i) => h('div', { class: 'd-card' },
+        h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(x, 'point', { single: true })), delBtn(() => { s1.design_points.splice(i, 1); onEdit(); rerender(); }, 'Remove design point')),
+        h('div', { class: 'd-why' }, ed(x, 'rationale', { single: true }))))),
+      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))),
+      s1.glossary.length ? ui(h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s1.glossary.length + ')'), h('div', { class: 'glos' }, s1.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null))))) : null));
+  }
+  if (s2) {
+    const ps = s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
+    kids.push(h('section', { class: 'd-band d-sec alt', id: 'd-s2' }, h2row('Engagement Pillars', 's2', d),
+      ui(h('div', { style: 'margin:6px 0 0' }, h('button', { class: 'btn sm', onclick: () => { const all = ps.every((_, i) => S.openP.has(i)); S.openP = all ? new Set() : new Set(ps.map((_, i) => i)); rerender(); } }, 'Expand / Collapse All Capabilities'))),
+      h('div', { class: 'd-pillars' }, ps.map((p, i) => {
+        const dw = wc(p.description); const ok = d.mode === 'outline' || (dw >= 30 && dw <= 50); const open = S.static || S.openP.has(i);
+        return h('div', { class: 'd-pc' },
+          h('div', { class: 'hd' }, h('div', { class: 'd-num' }, p.n),
+            h('div', {}, h('div', { class: 'd-pt' }, ed(p, 'title', { single: true, ph: 'Pillar title' })), h('div', { class: 'd-pd' }, ed(p, 'description', { ph: 'Description' })),
+              p.gaps.length ? h('div', { class: 'd-pg' }, p.gaps.map((g, gi) => ed(p.gaps, gi, { single: true }))) : null,
+              S.static ? null : h('div', { class: 'd-trace' }, p.traces_to ? 'Traces to: ' + p.traces_to : null, h('span', { class: 'wc' + (ok ? '' : ' bad'), title: 'Target 30–50 words' }, dw + ' words'),
+                h('button', { class: 'x', onclick: () => { ps.splice(i, 1); renum(); onEdit(); rerender(); } }, 'Remove Pillar')))),
+          ui(h('div', { class: 'd-tgbar' }, h('button', { class: 'tg', 'aria-expanded': String(open), onclick: () => { open ? S.openP.delete(i) : S.openP.add(i); rerender(); } }, (open ? '▾ ' : '▸ ') + 'Capabilities (' + p.tiles.length + ')'))),
+          open ? h('div', { class: 'd-tiles' }, p.tiles.map((t, ti) => h('div', { class: 'd-tile' + (!S.static && (wc(t) < 2 || wc(t) > 6) ? ' bad' : '') }, ed(p.tiles, ti, { single: true, ph: 'Tile' }), delBtn(() => { p.tiles.splice(ti, 1); onEdit(); rerender(); }, 'Remove tile'))),
+            ui(h('button', { class: 'btn sm', onclick: () => { p.tiles.push(''); onEdit(); rerender(); } }, '+ Add Tile'))) : null);
+      })),
+      ui(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn sm', onclick: () => { ps.push({ n: ps.length + 1, title: '', description: '', traces_to: '', tiles: [], gaps: [] }); S.openP.add(ps.length - 1); onEdit(); rerender(); } }, '+ Add Pillar')))));
+  }
+  if (s3) {
+    kids.push(h('section', { class: 'd-band d-sec', id: 'd-s3' }, h2row('Assumptions and Out of Scope', 's3', d), h('h3', {}, 'Assumptions'),
+      h('div', { class: 'd-grid2' }, s3.assumptions.map(c => h('div', { class: 'd-card' }, h('h4', {}, c.category),
+        c.items.map((it, i) => h('div', { class: 'd-li' }, flagChip(it, 'proposed', 'PROPOSED'), ed(it, 'text'), delBtn(() => { c.items.splice(i, 1); onEdit(); rerender(); }, 'Remove assumption'))),
+        ui(h('button', { class: 'btn sm', onclick: () => { c.items.push({ text: '', proposed: false }); onEdit(); rerender(); } }, '+ Add'))))),
+      h('h3', { id: 'd-oos', class: 'd-anchor' }, 'Out of Scope'),
+      h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Not included', 'Path forward'].concat(S.static ? [] : ['']).map(x => h('th', {}, x)))),
+        h('tbody', {}, s3.out_of_scope.map((it, i) => h('tr', {}, h('td', {}, h('div', { class: 'd-li' }, flagChip(it, 'confirm', 'CONFIRM'), ed(it, 'text'))), h('td', {}, ed(it, 'path', { ph: S.static ? '' : 'Future phase or change order (optional)' })), S.static ? null : h('td', {}, delBtn(() => { s3.out_of_scope.splice(i, 1); onEdit(); rerender(); }, 'Remove item'))))))),
+      ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s3.out_of_scope.push({ text: 'Not included: ', confirm: false, path: '' }); onEdit(); rerender(); } }, '+ Add Item')))));
+  }
+  kids.push(h('footer', { class: 'd-band d-foot' }, h('p', {}, h('b', {}, 'Torrent Consulting · Build Something Greater.')),
+    h('p', {}, 'Draft for discussion. Scope, assumptions and exclusions are based on the discovery notes and provided documents for ' + d.customer + ' and are subject to confirmation.')));
+  return h('article', { class: 'doc', id: 'doc' }, kids);
+}
+async function downloadHtml(d) {
+  const svg = document.querySelector('#doc .diag svg');
+  S.static = true; S.staticSvg = svg ? svg.outerHTML : ''; let html;
+  try { html = buildDoc(d).outerHTML; } finally { S.static = false; S.staticSvg = ''; }
+  const css = $('#doc-css').textContent; const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const page = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(d.title || d.customer) + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><style>body{margin:0;background:#fff}.doc{border:0;border-radius:0}' + css + '</style></head><body>' + html + '</body></html>';
+  await saveDownload((d.customer || 'proposal').replace(/[^\w-]+/g, '_') + '-scoping.html', page, 'text/html');
 }
 async function renderDiagram(box, code) {
   box.textContent = 'Rendering diagram…';
@@ -1045,37 +1177,6 @@ async function renderDiagram(box, code) {
     document.querySelectorAll('[id^=dmmd]').forEach(n => n.remove());
     box.replaceChildren(h('div', { class: 'diag-err' }, 'The diagram could not be rendered. Open "Edit diagram code" below, fix it and re-render, or use the description. ' + (e && e.message ? '(' + String(e.message).slice(0, 120) + ')' : '')));
   }
-}
-function sec2(d) {
-  const ps = d.s2.pillars; const renum = () => ps.forEach((p, i) => p.n = i + 1);
-  return secWrap(2, 'Engagement Pillars', 's2', d, [
-    h('div', { class: 'pillars' }, ps.map((p, i) => {
-      const dw = wc(p.description); const ok = d.mode === 'outline' || (dw >= 30 && dw <= 50);
-      const open = S.openP.has(i);
-      return h('div', { class: 'pillar' },
-        h('div', { class: 'ph-head' }, h('div', { class: 'num' }, p.n),
-          h('div', {}, h('div', { class: 'ptitle' }, ed(p, 'title', { single: true, ph: 'Pillar title' })), h('div', { class: 'pdesc' }, ed(p, 'description', { ph: 'Description' })),
-            h('div', { class: 'pmeta' }, h('span', { class: 'wc' + (ok ? '' : ' bad'), title: 'Target 30–50 words' }, dw + ' words'), p.traces_to ? h('span', { class: 'trace' }, 'Traces to: ' + p.traces_to) : null,
-              h('button', { class: 'x', title: 'Remove pillar', onclick: () => { if (ps.length && confirm0(`Remove pillar "${p.title}"?`)) { ps.splice(i, 1); renum(); onEdit(); rerender(); } } }, 'Remove pillar')),
-            p.gaps.length ? h('div', { style: 'margin-top:6px' }, p.gaps.map((g, gi) => ed(p.gaps, gi, { single: true }))) : null)),
-        h('div', { class: 'tilebar' }, h('button', { class: 'tg', 'aria-expanded': String(open), onclick: () => { open ? S.openP.delete(i) : S.openP.add(i); rerender(); } }, (open ? '▾ ' : '▸ ') + 'Capabilities (' + p.tiles.length + ')')),
-        open ? h('div', { class: 'tiles' }, p.tiles.map((t, ti) => { const w = wc(t); return h('div', { class: 'tile' + (w < 2 || w > 6 ? ' bad' : '') }, ed(p.tiles, ti, { single: true, ph: 'Tile' }), delBtn(() => { p.tiles.splice(ti, 1); onEdit(); rerender(); }, 'Remove tile')); }),
-          h('button', { class: 'btn sm', onclick: () => { p.tiles.push(''); onEdit(); rerender(); } }, '+ Add tile')) : null);
-    })),
-    h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn sm', onclick: () => { ps.push({ n: ps.length + 1, title: '', description: '', traces_to: '', tiles: [], gaps: [] }); S.openP.add(ps.length - 1); onEdit(); rerender(); } }, '+ Add pillar'))
-  ]);
-}
-function confirm0(msg) { return true; }
-function flagChip(item, flag, label) { return item[flag] ? h('button', { class: 'chipbtn', title: 'Click to clear once confirmed with the client or team', onclick: e => { e.stopPropagation(); item[flag] = false; onEdit(); rerender(); } }, label) : null; }
-function sec3(d) {
-  const s = d.s3;
-  return secWrap(3, 'Assumptions and Out of Scope', 's3', d, [
-    sub('Assumptions', h('div', { class: 'cats' }, s.assumptions.map(c => h('div', { class: 'cat' }, h('h4', {}, c.category),
-      c.items.map((it, i) => h('div', { class: 'li' }, flagChip(it, 'proposed', 'PROPOSED'), ed(it, 'text'), delBtn(() => { c.items.splice(i, 1); onEdit(); rerender(); }, 'Remove assumption'))),
-      h('button', { class: 'btn sm', onclick: () => { c.items.push({ text: '', proposed: false }); onEdit(); rerender(); } }, '+ Add'))))),
-    sub('Out of scope', h('div', { class: 'oos' }, s.out_of_scope.map((it, i) => h('div', { class: 'li' }, flagChip(it, 'confirm', 'CONFIRM'), h('div', { style: 'flex:1' }, ed(it, 'text'), h('div', { class: 'pathn' }, ed(it, 'path', { single: true, ph: 'Path: future phase or change order (optional)' }))), delBtn(() => { s.out_of_scope.splice(i, 1); onEdit(); rerender(); }, 'Remove item')))),
-      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s.out_of_scope.push({ text: 'Not included: ', confirm: false, path: '' }); onEdit(); rerender(); } }, '+ Add item')))
-  ]);
 }
 /* gaps, conflicts, risks */
 function collectGaps(d) {
@@ -1105,7 +1206,7 @@ function wrapRefresh() { const w = $('#wrapup'); if (w && S.draft) w.replaceChil
 /* ============ export ============ */
 function sectionMd(d, key) {
   const L = [];
-  if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
+  if (key === 's1' && d.s1) { const s = d.s1; L.push('## Section 1: Solution Design', '', '### Summary', s.summary, '', ...(s.key_facts || []).map(f => '- **' + f.value + '** ' + f.label), ...((s.key_facts || []).length ? [''] : []), '### Capabilities in scope', s.capabilities, '', '### Data model and dependencies', s.data_model, '', '### Integration landscape and data flows', s.integrations);
     if (s.data_flows.length) { L.push(''); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }
     L.push('', '### Key design points'); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`));
     L.push('', '### Architecture', '', s.architecture.description, '', '```mermaid', s.architecture.mermaid, '```', ''); }
