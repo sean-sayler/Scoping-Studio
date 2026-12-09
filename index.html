@@ -274,6 +274,8 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-step .mv{display:flex;gap:2px;flex:none}
 .d-sug{display:grid;gap:8px;max-height:260px;overflow:auto}
 .d-sugrow{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.d-vers{display:grid;gap:8px;max-height:340px;overflow:auto}
+.d-ver{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .d-flowcard{margin-top:16px}
 .d-flowcard .diag{border:0;padding:8px 0 4px;background:transparent;overflow-x:auto;text-align:center}
 .d-flowcard .diag svg{max-width:100%;height:auto}
@@ -432,11 +434,15 @@ class DbStore {
   async deleteProject(id) {
     const files = await this.listFiles(id);
     await Promise.all(files.map(f => this.deleteFile(f.id)));
+    try { const vs = await this.listVersions(id); await Promise.all(vs.map(v => this.deleteVersion(v.id))); } catch (e) {}
     try { const ms = await this.listMocks(id); await Promise.all(ms.map(m => this.deleteMock(m.id))); } catch (e) {}
     await this.col('drafts').doc(id).delete();
     await this.col('projects').doc(id).delete();
   }
   listFiles(pid) { return this.all(this.col('files').where('pid', '==', pid)); }
+  listVersions(pid) { return this.all(this.col('versions').where('pid', '==', pid)); }
+  saveVersion(v) { return this.col('versions').doc(v.id).set(clone(v)); }
+  deleteVersion(id) { return this.col('versions').doc(id).delete(); }
   listMocks(pid) { return this.all(this.col('mocks').where('pid', '==', pid)); }
   saveMock(m) { return this.col('mocks').doc(m.id).set(clone(m)); }
   deleteMock(id) { return this.col('mocks').doc(id).delete(); }
@@ -450,8 +456,11 @@ class LocalStore {
   wr(k, v) { try { localStorage.setItem('ss:' + k, JSON.stringify(v)); } catch (e) { throw new Error('Browser storage is full or unavailable'); } }
   async listProjects() { return this.rd('projects', []); }
   async saveProject(p) { const a = this.rd('projects', []).filter(x => x.id !== p.id); a.push(clone(p)); this.wr('projects', a); }
-  async deleteProject(id) { this.wr('projects', this.rd('projects', []).filter(x => x.id !== id)); try { localStorage.removeItem('ss:files:' + id); localStorage.removeItem('ss:draft:' + id); localStorage.removeItem('ss:mocks:' + id); } catch (e) {} }
+  async deleteProject(id) { this.wr('projects', this.rd('projects', []).filter(x => x.id !== id)); try { localStorage.removeItem('ss:files:' + id); localStorage.removeItem('ss:draft:' + id); localStorage.removeItem('ss:mocks:' + id); localStorage.removeItem('ss:versions:' + id); } catch (e) {} }
   async listFiles(pid) { return this.rd('files:' + pid, []); }
+  async listVersions(pid) { return this.rd('versions:' + pid, []); }
+  async saveVersion(v) { const a = this.rd('versions:' + v.pid, []).filter(x => x.id !== v.id); a.push(clone(v)); this.wr('versions:' + v.pid, a); }
+  async deleteVersion(id, pid) { pid = pid || S.cur?.id; this.wr('versions:' + pid, this.rd('versions:' + pid, []).filter(x => x.id !== id)); }
   async listMocks(pid) { return this.rd('mocks:' + pid, []); }
   async saveMock(m) { const a = this.rd('mocks:' + m.pid, []).filter(x => x.id !== m.id); a.push(clone(m)); this.wr('mocks:' + m.pid, a); }
   async deleteMock(id, pid) { pid = pid || S.cur?.id; this.wr('mocks:' + pid, this.rd('mocks:' + pid, []).filter(x => x.id !== id)); }
@@ -517,12 +526,13 @@ async function init() {
 async function openProject(id) {
   if (S.cur) await flush();
   const p = S.projects.find(x => x.id === id); if (!p) return;
-  S.cur = p; S.files = []; S.mocks = {}; S.mockBusy = new Set(); S.procBusy = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
+  S.cur = p; S.files = []; S.mocks = {}; S.versions = []; S.mockBusy = new Set(); S.procBusy = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
   try { localStorage.setItem('ss:last', id); } catch (e) {}
   S.loading = true; render();
   try {
     S.files = (await S.store.listFiles(id)).sort((a, b) => a.added - b.added);
     try { (await S.store.listMocks(id)).forEach(m => { S.mocks[m.id] = m.img; }); } catch (e) {}
+    try { S.versions = (await S.store.listVersions(id)).sort((a, b) => b.created - a.created); } catch (e) {}
     const dd = await S.store.getDraft(id);
     if (dd && dd.json) { S.draft = JSON.parse(dd.json); S.prevJson = dd.prev || ''; }
   } catch (e) { toast('Could not load project data: ' + e.message, 6000); }
@@ -565,7 +575,7 @@ function deleteProjectModal(p) {
 }
 async function exportBackup() {
   const p = S.cur;
-  await saveDownload((p.customer || 'project').replace(/[^\w-]+/g, '_') + '-scoping-backup.json', JSON.stringify({ app: 'scoping-studio', v: 1, project: p, files: S.files, draft: S.draft, mocks: S.mocks }, null, 1), 'application/json');
+  await saveDownload((p.customer || 'project').replace(/[^\w-]+/g, '_') + '-scoping-backup.json', JSON.stringify({ app: 'scoping-studio', v: 1, project: p, files: S.files, draft: S.draft, mocks: S.mocks, versions: S.versions }, null, 1), 'application/json');
 }
 function importBackup(file) {
   file.text().then(async t => {
@@ -574,6 +584,7 @@ function importBackup(file) {
     S.projects.unshift(p); await S.store.saveProject(p);
     for (const f of o.files || []) await S.store.saveFile({ ...f, id: uid(), pid });
     if (o.draft && o.draft.s1) for (const m of o.draft.s1.mockups || []) { const old = m.id; m.id = uid(); if (old && o.mocks && o.mocks[old]) await S.store.saveMock({ id: m.id, pid, img: o.mocks[old] }); }
+    for (const v of o.versions || []) await S.store.saveVersion({ ...v, id: uid(), pid });
     if (o.draft) await S.store.saveDraft(pid, { pid, json: JSON.stringify(o.draft), prev: '', updated: Date.now() });
     await openProject(pid); toast('Backup imported');
   }).catch(e => toast('Import failed: ' + e.message, 5000));
@@ -1018,9 +1029,32 @@ function startGenerate() {
       h('button', { class: 'choice', onclick: e => { e.target.closest('.ov').remove(); go('outline'); } }, h('b', {}, 'Outline'), h('span', { class: 'small muted' }, 'Terse bullets for each layer so you can align on structure and content before writing prose.')))),
     actions: [{ label: 'Cancel' }] });
 }
+const MAX_VERSIONS = 100;
+function snapshotVersion(label) {
+  const d = S.draft, p = S.cur; if (!d || !d.s1 && !d.s2 && !d.s3) return;
+  const json = JSON.stringify(d); if (S.versions[0] && S.versions[0].json === json) return;
+  const v = { id: uid(), pid: p.id, json, label, created: Date.now(), customer: d.customer, mode: d.mode };
+  S.versions.unshift(v); queue('v:' + v.id, () => S.store.saveVersion(v));
+  while (S.versions.length > MAX_VERSIONS) { const old = S.versions.pop(); queue('v:' + old.id, () => S.store.deleteVersion(old.id, p.id)); }
+}
+function restoreVersion(v) {
+  if (S.gen && S.gen.running) { toast('Wait for the current run to finish'); return; }
+  snapshotVersion('Before restoring a version');
+  try { S.draft = JSON.parse(v.json); } catch (e) { toast('That version could not be read'); return; }
+  S.prevJson = ''; queueDraft(); rerender(); toast('Version restored');
+}
+function versionsModal() {
+  const body = h('div', { class: 'd-vers' });
+  const fmt = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const draw = () => body.replaceChildren(...(S.versions.length ? S.versions.map(v => h('div', { class: 'd-ver' },
+    h('div', { style: 'flex:1' }, h('b', {}, fmt(v.created)), h('div', { class: 'small muted' }, v.label + (v.mode ? ' · ' + (v.mode === 'outline' ? 'Outline' : 'Full draft') : ''))),
+    h('button', { class: 'btn sm', onclick: () => { restoreVersion(v); m.close(); } }, 'Restore'),
+    h('button', { class: 'x', 'aria-label': 'Delete version', title: 'Delete this version', onclick: () => { S.versions = S.versions.filter(x => x.id !== v.id); queue('v:' + v.id, () => S.store.deleteVersion(v.id, S.cur.id)); draw(); } }, '×'))) : [h('p', { class: 'small muted' }, 'No saved versions yet. A version is saved automatically each time you regenerate the draft or revise a section.')]));
+  const m = modal({ title: 'Version History', body: h('div', {}, h('p', { class: 'hint' }, 'Each regeneration or section revision saves the draft as it was just before. Restoring a version first saves your current draft, so you can always go back.'), body), actions: [{ label: 'Close' }] }); draw();
+}
 async function generate(mode) {
   const p = S.cur; const src = buildSources();
-  if (S.draft) S.prevJson = JSON.stringify(S.draft);
+  if (S.draft) { S.prevJson = JSON.stringify(S.draft); snapshotVersion('Before regenerating the draft'); }
   const d = { mode, generatedAt: Date.now(), customer: p.customer, impl: p.impl, docs: src.names, trimmed: src.trimmed, s1: null, s2: null, s3: null, s4: null, qaStale: false };
   S.draft = d; S.tab = 'draft'; S.gen = { running: true, stage: 0, chars: 0, abort: new AbortController(), error: null, note: '' };
   renderTop(); renderPage();
@@ -1037,7 +1071,7 @@ async function generate(mode) {
 }
 async function reviseSection(key, instr) {
   const d = S.draft; if (!d || (S.gen && S.gen.running)) return;
-  const src = buildSources(); S.prevJson = JSON.stringify(d);
+  const src = buildSources(); S.prevJson = JSON.stringify(d); snapshotVersion(key === 's4' ? 'Before re-running the review' : 'Before revising ' + (STAGES.find(x => x[0] === key) || [0, key])[1]);
   const idx = STAGES.findIndex(s => s[0] === key);
   S.gen = { running: true, stage: idx, chars: 0, abort: new AbortController(), error: null, note: '', single: true }; renderPage();
   try { d[key] = await runStage(d, src, key, instr); if (key !== 's4') d.qaStale = true; else d.qaStale = false; toast('Section updated'); }
@@ -1103,7 +1137,7 @@ function draftView() {
     h('button', { class: 'btn dark', onclick: () => downloadHtml(d) }, 'Download HTML'),
     h('label', { class: 'small', style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', checked: S.includeReview, onchange: e => S.includeReview = e.target.checked }), 'Include internal review notes'),
     h('span', { class: 'spacer' }),
-    S.prevJson ? h('button', { class: 'btn sm', onclick: restorePrev, disabled: busy }, 'Restore previous') : null,
+    S.versions.length ? h('button', { class: 'btn sm', onclick: versionsModal, disabled: busy }, 'Version History (' + S.versions.length + ')') : null,
     h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
   const parts = [h('div', { class: 'small muted', style: 'margin-bottom:10px' }, (d.mode === 'outline' ? 'Outline' : 'Full draft') + ' · generated ' + ago(d.generatedAt) + ' · ' + d.customer + ' · click any text to edit' + (d.docs && d.docs.length ? ' · ' + d.docs.length + ' document(s) used' : '')), tb];
   if (S.reviseOpen) parts.push(reviseCard(busy));
