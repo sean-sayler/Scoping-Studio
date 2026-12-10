@@ -187,6 +187,14 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .toast{position:fixed;bottom:20px;right:20px;background:var(--navy);color:#fff;border-radius:10px;padding:11px 16px;z-index:60;font-weight:600;max-width:380px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .empty{text-align:center;padding:70px 20px;color:var(--slate)}
 .empty h2{color:var(--navy);margin:0 0 6px}
+.mn{position:relative;display:inline-block}
+.mn-btn{display:inline-flex;align-items:center;gap:8px;height:2rem;padding:0 16px;border:1px solid var(--line);border-radius:20px;background:#fff;color:var(--navy);font:inherit;font-weight:600;font-size:13px;cursor:pointer;transition:background .12s,border-color .12s}
+.mn-btn:hover{background:var(--bg);border-color:var(--mid)}.mn-btn:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+.mn-btn svg{width:12px;height:12px;transition:transform .12s}.mn.open .mn-btn svg{transform:rotate(180deg)}
+.mn-list{position:absolute;z-index:30;top:calc(100% + 2px);right:0;min-width:11.5rem;margin:0;padding:4px 0;list-style:none;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 12px rgba(19,41,75,.18);font-size:12px;color:var(--navy)}
+.mn-item{display:flex;align-items:center;min-height:34px;padding:8px 12px;cursor:pointer;white-space:nowrap;background:none;border:0;width:100%;text-align:left;font:inherit;color:inherit}
+.mn-item:hover,.mn-item:focus-visible{background:var(--bg);outline:0}.mn-item[disabled]{opacity:.45;cursor:default;background:none}
+.mn-div{border:0;border-top:1px solid var(--line);margin:4px 0}
 .tbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
 .prow{border-radius:8px;border-left:3px solid transparent;display:flex;align-items:center}
 .prow:hover{background:rgba(255,255,255,.07)}
@@ -1268,16 +1276,26 @@ function rich(text) {
   return f;
 }
 function rerender() { renderPage(); }
+function actionMenu(busy, d) {
+  const root = h('div', { class: 'mn' }); let open = false;
+  const items = [
+    ['Regenerate Draft', startGenerate, busy], ['Copy Formatted', () => exportGuard(d, 'Copy Anyway', () => copyFormatted(d))], ['Download HTML', () => exportGuard(d, 'Download Anyway', () => downloadHtml(d))], '-',
+    ['Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : ''), versionsModal, busy], [S.reviseOpen ? 'Close Revise Section' : 'Revise Section', () => { S.reviseOpen = !S.reviseOpen; rerender(); }]];
+  const chev = () => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); n.setAttribute('viewBox', '0 0 20 20'); n.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M4 7l6 6 6-6'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.4'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); n.appendChild(p); return n; };
+  const btn = h('button', { class: 'mn-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); toggle(!open); } }, 'Actions', chev());
+  const list = h('ul', { class: 'mn-list', role: 'menu', hidden: true }, items.map(it => it === '-' ? h('li', { role: 'separator' }, h('hr', { class: 'mn-div' })) :
+    h('li', { role: 'none' }, h('button', { class: 'mn-item', role: 'menuitem', disabled: !!it[2], onclick: () => { toggle(false); it[1](); } }, it[0]))));
+  const away = e => { if (!root.isConnected) { off(); return; } if (!root.contains(e.target)) toggle(false); };
+  const key = e => { if (e.key === 'Escape') { toggle(false); btn.focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const els = [...list.querySelectorAll('.mn-item:not([disabled])')]; const i = els.indexOf(document.activeElement); els[(i + (e.key === 'ArrowDown' ? 1 : -1) + els.length) % els.length].focus(); } };
+  const off = () => { document.removeEventListener('click', away); document.removeEventListener('keydown', key); };
+  const toggle = v => { open = v; root.classList.toggle('open', v); list.hidden = !v; btn.setAttribute('aria-expanded', String(v)); off(); if (v) { document.addEventListener('click', away); document.addEventListener('keydown', key); const f = list.querySelector('.mn-item:not([disabled])'); f && f.focus(); } };
+  root.append(btn, list); return root;
+}
 function draftView() {
   const d = S.draft; const g = S.gen;
   if (!d) return h('div', {}, h('div', { class: 'empty' }, h('h2', {}, 'No draft yet'), h('p', {}, 'Add notes and documents on the Inputs tab, then generate.'), h('button', { class: 'btn primary', onclick: startGenerate }, 'Generate Draft')));
   const busy = g && g.running; histSync(); setTimeout(histBtns, 0);
-  const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end;flex-wrap:wrap' },
-    h('button', { class: 'btn sm', onclick: startGenerate, disabled: busy }, 'Regenerate Draft'),
-    h('button', { class: 'btn sm', onclick: () => exportGuard(d, 'Copy Anyway', () => copyFormatted(d)) }, 'Copy Formatted'),
-    h('button', { class: 'btn sm', onclick: () => exportGuard(d, 'Download Anyway', () => downloadHtml(d)) }, 'Download HTML'),
-    h('button', { class: 'btn sm', onclick: versionsModal, disabled: busy }, 'Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : '')),
-    h('button', { class: 'btn sm', onclick: () => { S.reviseOpen = !S.reviseOpen; rerender(); } }, S.reviseOpen ? 'Close Revise Section' : 'Revise Section'));
+  const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, actionMenu(busy, d));
   const parts = [h('div', { class: 'small muted', style: 'margin-bottom:10px' }, (d.mode === 'outline' ? 'Outline' : 'Full draft') + ' · generated ' + ago(d.generatedAt) + ' · ' + d.customer + ' · click any text to edit' + (d.docs && d.docs.length ? ' · ' + d.docs.length + ' document(s) used' : '')), tb, h('div', { class: 'tbar', style: 'margin-top:-6px' },
     h('button', { class: 'btn sm', id: 'hist-undo', title: 'Undo the last change (Ctrl+Z)', onclick: () => histGo(-1) }, 'Undo'),
     h('button', { class: 'btn sm', id: 'hist-redo', title: 'Redo (Ctrl+Shift+Z)', onclick: () => histGo(1) }, 'Redo'))];
