@@ -1457,7 +1457,7 @@ function estCalc(E) {
   V.push('Build work items total ' + buildHrs.toLocaleString() + ' hrs; the hands-on build team (developers and architects) is staffed for ' + sprintStaffed.toLocaleString() + ' hrs over ' + sprints + ' sprint(s) (' + sprints * 2 + ' weeks).');
   add(Math.abs(pct) <= 0.15, Math.abs(pct) <= 0.15 ? 'Work-item hours are within 15% of staffed hours.' : 'Work-item hours and staffed hours differ by more than 15%; see variances.');
   const nT = A_(E.notes && E.notes.tbds).length, nA = A_(E.notes && E.notes.assumptions).length; add(true, nT + ' TBD(s) and ' + nA + ' assumption(s) are listed below.');
-  const nDocs = A_(E.docs && E.docs.list).length; add(nDocs > 0 && !(E.docs && E.docs.failed), nDocs ? 'Salesforce Help consulted: ' + nDocs + ' article excerpt(s) from ' + A_(E.docs.queries).length + ' searches.' : 'No Salesforce documentation was retrieved for this estimate. Estimate Again to retry.');
+  const nDocs = A_(E.docs && E.docs.list).length; add(nDocs > 0 && !(E.docs && E.docs.failed), nDocs ? 'Salesforce Help consulted: ' + nDocs + ' article excerpt(s) from ' + A_(E.docs.queries).length + ' searches.' : 'No Salesforce documentation was retrieved for this estimate. Delete the estimate and create a new one to retry.');
   const nd = S.files.filter(f => f.include && f.text).length; add(true, nd ? nd + ' supporting document(s) were read; possible scope gaps and source conflicts are listed below.' : 'No supporting documents were provided; sizing rests on the Solution Design alone.');
   /* target date / budget */
   const gaps = []; const I = E.inputs;
@@ -1602,6 +1602,20 @@ async function runEstimate(d) {
   } catch (e) { st.err = estErrMsg(e); }
   finally { st.busy = false; renderPage(); }
 }
+function deleteEstimate(d, force) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy || !E.plan) return;
+  askConfirm('This clears the estimate and the work items. ' + (E.sheet && force ? 'The staffing sheet will NOT be renamed; it is only unlinked, so mark it as deprecated yourself in Drive.' : E.sheet ? 'The staffing sheet is not deleted: it is renamed with "DEPRECATED" at the start of its title so nobody uses it, and it is unlinked from this estimate.' : 'There is no staffing sheet linked.') + ' The start date and Shared Drive folder are kept.', async () => {
+    st.busy = true; st.err = ''; st.delFail = false; st.step = E.sheet && !force ? 'Marking the staffing sheet as deprecated…' : 'Deleting the estimate…'; renderPage();
+    try {
+      if (E.sheet && !force) { const nm = /^deprecated/i.test(E.sheet.name) ? E.sheet.name : 'DEPRECATED – ' + E.sheet.name;
+        const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
+        try { await mcp.callTool('Google Sheets', 'update_spreadsheet', { spreadsheetId: E.sheet.id, requests: [{ updateSpreadsheetProperties: { properties: { title: nm }, fields: 'title' } }] }, { cache: { staleTime: 0, gcTime: 0, refresh: true } }); }
+        catch (e) { e.who = 'Google Sheets'; throw e; } }
+      const keep = E.inputs; d.est = { inputs: keep, items: [], plan: null, rates: null, notes: null, gap: null, at: 0 }; S.est.diff = null; S.est.diffErr = ''; S.est.chkOpen = null; estSave(); toast('Estimate deleted');
+    } catch (e) { st.err = 'The estimate was not deleted because the staffing sheet could not be renamed. ' + estErrMsg(e); st.delFail = true; }
+    finally { st.busy = false; renderPage(); }
+  }, 'Delete');
+}
 async function replanStaffing(d) {
   const E = estOf(d), st = S.est || (S.est = {}); if (st.busy || !E.items.length || E.sheet) return; st.busy = true; st.err = ''; st.step = 'Rebuilding the staffing plan from the current work items…'; renderPage();
   try { E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); E.gap = null; E.at = Date.now(); st.step = 'Updating the staffing sheet…'; const sx = await exportSafe(d, t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }); estSave(); toast(sx ? 'Staffing plan rebuilt, but the sheet could not be updated.' : 'Staffing plan rebuilt and added to the sheet'); } catch (e) { st.err = estErrMsg(e); } finally { st.busy = false; renderPage(); }
@@ -1640,7 +1654,7 @@ function estResults(d, E, live) {
   const DX = E.docs || {}; const noDocs = !A_(DX.list).length;
   if (noDocs || DX.failed) out.push(h('div', { class: 'card est-warn', role: 'alert' }, h('h2', {}, noDocs ? 'Salesforce documentation was not consulted' : 'Salesforce documentation was only partly consulted'),
     h('p', { style: 'margin:0 0 6px' }, noDocs ? (DX.error ? DX.error : 'The documentation search returned no articles.') : DX.failed + ' of ' + A_(DX.queries).length + ' documentation searches failed, so some capabilities were sized without Help content.'),
-    h('p', { class: 'small', style: 'margin:0' }, 'Vet this estimate more carefully: Claude sized from its own platform knowledge where documentation is missing, so check each out-of-the-box vs configuration vs custom-build call, licensing and add-on dependencies, and platform limits by hand. Use Estimate Again to retry once the connector is working.')));
+    h('p', { class: 'small', style: 'margin:0' }, 'Vet this estimate more carefully: Claude sized from its own platform knowledge where documentation is missing, so check each out-of-the-box vs configuration vs custom-build call, licensing and add-on dependencies, and platform limits by hand. Delete the estimate and create a new one once the connector is working.')));
   { const sc = sheetCard(d, E); if (sc) out.push(sc); }
   out.push(cc('est-sum', 'Estimate Summary', h('div', { class: 'est-tiles' }, tile('Total Hours', T.hours.toLocaleString()), tile('Total Cost', usd(T.cost)), tile('Blended Rate', usd(T.blended) + '/hr'), tile('Duration', T.weeks + ' weeks', T.goLive ? 'Go-live ' + fmtD(T.goLive) : '')),
     h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Phase', 'Weeks', 'Hours', 'Cost'].map(x => h('th', {}, x)))),
@@ -1650,7 +1664,7 @@ function estResults(d, E, live) {
     null));
   if (M.gaps.length) out.push(h('div', { class: 'card est-gap' }, h('h2', {}, 'Target Gap'), h('p', { class: 'hint' }, 'The plan above is the bottom-up estimate. It has not been changed to fit your target. Pick an option and tell me, and I will rebuild it.'),
     h('ul', { class: 'est-ul' }, M.gaps.map(x => h('li', {}, x))),
-    A_(E.gap).length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Option', 'What changes', 'Cost impact', 'Timeline impact'].map(x => h('th', {}, x)))), h('tbody', {}, E.gap.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, g.what_changes), h('td', {}, g.cost_impact), h('td', {}, g.timeline_impact)))))) : h('p', { class: 'small muted' }, 'Options could not be generated. Use Estimate Again to retry.')));
+    A_(E.gap).length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Option', 'What changes', 'Cost impact', 'Timeline impact'].map(x => h('th', {}, x)))), h('tbody', {}, E.gap.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, g.what_changes), h('td', {}, g.cost_impact), h('td', {}, g.timeline_impact)))))) : h('p', { class: 'small muted' }, 'Options could not be generated. Use Delete the estimate and create a new one to retry.')));
   const rws = M.res.map(r => h('tr', {}, h('td', {}, r.workstream), h('td', {}, r.delivery_role), h('td', {}, r.location)));
   out.push(cc('est-plan', 'Team Structure', h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Workstream', 'Role', 'Location'].map(x => h('th', {}, x)))), h('tbody', {}, rws))),
     A_(E.plan.notes).length ? h('ul', { class: 'est-ul' }, E.plan.notes.map(x => h('li', {}, x))) : null,
@@ -1816,14 +1830,15 @@ function staffingView() {
   const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '.'),
     est2(estField(E, 'start', 'Project start date *', { type: 'date' }),
       estFolder(E)),
-    st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err) : null);
+    st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err, st.delFail ? h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => deleteEstimate(d, true) }, 'Delete Anyway')) : null) : null);
+  const has = !!E.plan;
   const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
-    h('button', { class: 'mn-btn', disabled: busy, title: E.sheet ? 'Re-sizes the work items only. The staffing sheet is the authority and is not changed' : E.plan ? 'Re-sizes the work items and replaces the plan' : 'Reads the design and documents, sizes the work and builds the plan', onclick: () => runEstimate(d) }, busy ? 'Working' : (E.sheet ? 'Re-size Work Items' : E.plan ? 'Estimate Again' : 'Generate Estimate')));
-  return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and Shared Drive folder, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
+    actionMenu(busy, d, [['New', () => runEstimate(d), busy || has], ['Delete', () => deleteEstimate(d), busy || !has]]));
+  return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and Shared Drive folder, then choose Actions, New. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
 }
-function actionMenu(busy, d) {
+function actionMenu(busy, d, custom) {
   const root = h('div', { class: 'mn' }); let open = false;
-  const items = [
+  const items = custom || [
     d.approved ? ['Revert To Draft', () => revertDraft(d)] : ['Approve Draft', () => approveDraft(d), busy], '-',
     ['Regenerate Draft', startGenerate, busy || !!d.approved], ['Copy Formatted', () => exportGuard(d, 'Copy Anyway', () => copyFormatted(d))], ['Download HTML', () => exportGuard(d, 'Download Anyway', () => downloadHtml(d))], '-',
     ['Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : ''), versionsModal, busy || !!d.approved], [S.reviseOpen && !d.approved ? 'Close Revise Section' : 'Revise Section', () => { S.reviseOpen = !S.reviseOpen; rerender(); }, !!d.approved]];
