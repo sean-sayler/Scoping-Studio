@@ -753,7 +753,7 @@ function inputsView() {
         h('b', {}, 'Drop discovery notes here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.')), nf,
       h('div', { class: S.errs.notes ? 'field-err' : '' }, h('div', { id: 'noteslist' }), h('div', { class: 'err-msg' }, S.errs.notes || ''))),
     granolaCard(),
-    cc('docs', 'Provided Documents', h('p', { class: 'hint' }, 'RFPs, requirements decks, current-state architecture, data dictionaries, volume spreadsheets. Toggle off anything you do not want used.'), drop, input, files),
+    cc('docs', 'Supporting Resources', h('p', { class: 'hint' }, 'RFPs, requirements decks, current-state architecture, data dictionaries, volume spreadsheets. Toggle off anything you do not want used.'), drop, input, files),
     h('div', { class: 'card' }, h('h2', {}, 'Draft Checklist'), ready,
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: startGenerate }, S.draft ? 'Regenerate Draft' : 'Generate Draft'),
         S.draft ? h('button', { class: 'btn', onclick: () => { S.tab = 'draft'; renderTop(); renderPage(); } }, 'View Current Draft') : null)));
