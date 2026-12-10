@@ -52,7 +52,7 @@ main{min-width:0}
 .est-tile{background:var(--bg);border-radius:10px;padding:12px 14px}.est-tile .k{font-size:11.5px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}.est-tile .v{font-size:22px;font-weight:800;color:var(--navy)}.est-tile .s{font-size:12px;color:var(--slate)}
 .est-ul{margin:6px 0 0;padding-left:20px}.est-ul li{margin:3px 0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
-.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.sx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sx-head h2{margin:0}.sx-head .mn-btn{text-decoration:none}.sx-meta{margin:10px 0 12px}.sx-name{font-weight:600;color:var(--navy);overflow-wrap:anywhere}.sx-tab{font-size:12.5px;color:var(--slate);margin-top:2px}.sx-pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.4}.sx-ok{background:#eef5f9;color:var(--navy)}.sx-bad{background:#fff7f2;color:#9a3412;border:1px solid #f0c9b3}.sx-chg{margin-top:12px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
+.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.sx-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sx-head .mn-btn{text-decoration:none}.sx-warn{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sx-meta{margin:10px 0 12px}.sx-name{font-weight:600;color:var(--navy);overflow-wrap:anywhere}.sx-tab{font-size:12.5px;color:var(--slate);margin-top:2px}.sx-pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.4}.sx-ok{background:#eef5f9;color:var(--navy)}.sx-bad{background:#fff7f2;color:#9a3412;border:1px solid #f0c9b3}.sx-chg{margin-top:12px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1406,14 +1406,14 @@ function estCalc(E) {
   const allocAt = (r, k) => { const f = fixedAlloc(r); if (f) return f; return (r.ramp_at && r.start_alloc === 20 && phIdx(k) >= phIdx(r.ramp_at)) ? 40 : r.start_alloc; };
   const alive = (r, k) => phIdx(k) <= phIdx(r.end_after);
   const teamWk = res.filter(r => isTeam(r) && alive(r, 'sprints')).reduce((a, r) => a + allocAt(r, 'sprints'), 0);
-  const sprints = buildHrs > 0 && teamWk > 0 ? Math.ceil(buildHrs / (teamWk * 2)) : 0;
+  const sprints = plan.sprints_fixed != null ? plan.sprints_fixed : (buildHrs > 0 && teamWk > 0 ? Math.ceil(buildHrs / (teamWk * 2)) : 0);
   const dur = { ...PDEF, ...plan.phases }; let wk = 1; const phases = [];
   PH.forEach(([k, name, g]) => { const w = k === 'sprints' ? sprints * 2 : dur[k]; phases.push({ key: k, name, group: g, weeks: w, start: wk, end: wk + w - 1 }); wk += w; });
   const total = wk - 1; const pOf = k => phases.find(p => p.key === k);
   const phaseOfWeek = w => phases.find(p => w >= p.start && w <= p.end);
   res.forEach(r => {
-    const loc = DROLES[r.delivery_role]; r.rate_role = loc[0]; r.location = loc[1]; r.rate = rates[r.location + '|' + r.rate_role];
-    r.weekly = []; for (let w = 1; w <= total; w++) { const ph = phaseOfWeek(w); r.weekly.push(ph && ph.weeks && alive(r, ph.key) ? allocAt(r, ph.key) : 0); }
+    const mn = r.manual, loc = mn ? [mn.rate_role, mn.location] : DROLES[r.delivery_role]; r.rate_role = loc[0]; r.location = loc[1]; r.rate = rates[r.location + '|' + r.rate_role];
+    r.weekly = []; for (let w = 1; w <= total; w++) { const ph = phaseOfWeek(w); r.weekly.push(mn ? (Number(mn.weekly[w - 1]) || 0) : ph && ph.weeks && alive(r, ph.key) ? allocAt(r, ph.key) : 0); }
     r.hours = r.weekly.reduce((a, x) => a + x, 0); r.cost = r.rate == null ? 0 : r.hours * r.rate;
     r.rampWeek = r.ramp_at && r.start_alloc === 20 && !fixedAlloc(r) ? (pOf(r.ramp_at) || {}).start : null;
     r.lastWeek = r.weekly.reduce((a, x, i) => x ? i + 1 : a, 0);
@@ -1643,7 +1643,7 @@ function estResults(d, E, live) {
   if (M.gaps.length) out.push(h('div', { class: 'card est-gap' }, h('h2', {}, 'Target Gap'), h('p', { class: 'hint' }, 'The plan above is the bottom-up estimate. It has not been changed to fit your target. Pick an option and tell me, and I will rebuild it.'),
     h('ul', { class: 'est-ul' }, M.gaps.map(x => h('li', {}, x))),
     A_(E.gap).length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Option', 'What changes', 'Cost impact', 'Timeline impact'].map(x => h('th', {}, x)))), h('tbody', {}, E.gap.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, g.what_changes), h('td', {}, g.cost_impact), h('td', {}, g.timeline_impact)))))) : h('p', { class: 'small muted' }, 'Options could not be generated. Use Estimate Again to retry.')));
-  const rws = M.res.map(r => { const al = r.delivery_role === 'Delivery Director' ? '5' : r.delivery_role === 'Consulting Manager' ? '10' : r.start_alloc + (r.rampWeek ? ' → 40 (wk ' + r.rampWeek + ')' : '');
+  const rws = M.res.map(r => { const al = r.manual ? 'Per sheet' : r.delivery_role === 'Delivery Director' ? '5' : r.delivery_role === 'Consulting Manager' ? '10' : r.start_alloc + (r.rampWeek ? ' → 40 (wk ' + r.rampWeek + ')' : '');
     return h('tr', {}, h('td', {}, r.workstream), h('td', {}, r.rate_role), h('td', {}, r.delivery_role !== r.rate_role ? r.delivery_role : ''), h('td', {}, r.location), h('td', {}, r.rate == null ? h('span', { class: 'bad' }, 'Not found') : usd(r.rate)), h('td', {}, al), h('td', {}, 'Wk 1 to ' + r.lastWeek), h('td', {}, r.hours.toLocaleString()), h('td', {}, usd(r.cost)),
       h('td', { class: 'small' }, [r.start_alloc === 40 && r.start_reason, r.ramp_at && r.ramp_reason].filter(Boolean).join(' ') || '')); });
   out.push(cc('est-plan', 'Staffing Plan', h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Workstream', 'Role', 'Detail', 'Location', 'Rate', 'Hrs/Wk', 'Engaged', 'Hours', 'Cost', 'Why'].map(x => h('th', {}, x)))), h('tbody', {}, rws))),
@@ -1743,7 +1743,7 @@ async function exportCore(d, step) {
   }
   step('Filling ' + title + '…'); const chk = await sheetFill(mcp, id, sid, title, lay, M, E);
   const snap = sheetSnap(M); const tab = { title, sid, lay: { weeks: M.T.weeks, rows: M.res.length }, at: Date.now(), snap }; E.sheet.tabs.push(tab); E.sheet.url = sheetUrl(id, sid);
-  E.sheetInfo = { ok: chk.ok, tab: title, prev: prev ? prev.title : '', changes: prev ? sheetChanges(prev.snap, snap) : [], hours: chk.hours, cost: chk.cost, err: '', at: Date.now() };
+  (S.est || (S.est = {})).diff = chk.ok ? null : { hours: chk.hours, cost: chk.cost }; E.sheetInfo = { ok: chk.ok, tab: title, prev: prev ? prev.title : '', changes: prev ? sheetChanges(prev.snap, snap) : [], hours: chk.hours, cost: chk.cost, err: '', at: Date.now() };
 }
 /* never throws: a failed export leaves the estimate in place and is shown on the Staffing Sheet card */
 async function exportSafe(d, step) {
@@ -1751,24 +1751,62 @@ async function exportSafe(d, step) {
   try { await exportCore(d, step); return ''; }
   catch (e) { if (E.sheet && !E.sheet.tabs.length) delete E.sheet; E.sheetInfo = { err: estErrMsg(e, e && e.who || 'Google Drive or Google Sheets'), at: Date.now() }; return E.sheetInfo.err; }
 }
+/* ---- read the sheet back: check it against the app, and sync edits into the plan ---- */
+async function sheetRead(mcp, id, title) {
+  const p = await gx(mcp, GS, 'get_values', { spreadsheetId: id, range: "'" + title + "'!A1:CZ90" });
+  const g = A_(p.values || (p.content && p.content.values)).map(r => A_(r)); const cell = (r, c) => S_((g[r] || [])[c]).trim();
+  const hdr = g.findIndex(r => S_(r[0]).trim() === 'Workstream'); if (hdr < 0) throw new Error('The sheet layout was changed: the Workstream header row was not found on "' + title + '".');
+  const TC = A_(g[hdr]).findIndex(x => S_(x).trim() === 'Totals'); if (TC < 7) throw new Error('The sheet layout was changed: the Totals column was not found on "' + title + '".');
+  const hr = g.findIndex((r, i) => i > hdr && S_(r[5]).trim() === 'Weekly Hours'); if (hr < 0) throw new Error('The sheet layout was changed: the Weekly Hours row was not found on "' + title + '".');
+  const rows = []; for (let r = hdr + 1; r < hr; r++) { const w = []; for (let c = 6; c < TC; c++) w.push(xNum(cell(r, c)) || 0);
+    if (!cell(r, 0) && !cell(r, 1) && !cell(r, 2) && !w.some(Boolean)) continue; rows.push({ workstream: cell(r, 0), role: cell(r, 1), detail: cell(r, 2), loc: cell(r, 3), weekly: w }); }
+  return { rows, physRows: hr - hdr - 1, weeks: TC - 6, hours: xNum(cell(hr, TC)), cost: xNum(cell(hr + 1, TC)) };
+}
+const sheetDiff = (R, M) => (R.hours === M.T.hours && Math.abs(R.cost - M.T.cost) <= 1) ? null : { hours: R.hours, cost: R.cost };
+/* does the sheet still match the app? Shown as a warning on the card; runs on open and when the person returns from the sheet */
+async function sheetCheck(d, force) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (!E.sheet || !E.sheet.tabs.length || st.busy || st.chk) return; if (!force && Date.now() - (st.chkAt || 0) < 8000) return;
+  st.chk = true; st.chkAt = Date.now();
+  try { const mcp = await claude.use('mcp'); const M = estCalc(E); if (!mcp || !M) return; const R = await sheetRead(mcp, E.sheet.id, E.sheet.tabs[E.sheet.tabs.length - 1].title); st.diff = sheetDiff(R, M); st.diffErr = ''; }
+  catch (e) { st.diffErr = estErrMsg(e, e && e.who || 'Google Sheets'); }
+  finally { st.chk = false; estSummaryRefresh(); }
+}
+window.addEventListener('focus', () => { const d = S.draft; if (d && d.est && d.est.sheet && S.tab === 'staffing' && $('#est-live')) sheetCheck(d); });
+async function sheetSync(d) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy || !E.sheet) return; const tab = E.sheet.tabs[E.sheet.tabs.length - 1];
+  st.busy = true; st.err = ''; st.step = 'Reading the staffing sheet…'; renderPage();
+  try {
+    const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' }; const R = await sheetRead(mcp, E.sheet.id, tab.title);
+    if (!R.rows.length) throw new Error('The sheet has no resource rows to read.');
+    const before = estCalc(E), bs = sheetSnap(before);
+    const roles = Object.keys(DROLES), rc = A_(E.rates && E.rates.rows);
+    const resources = R.rows.map(x => { const dr = roles.find(k => k.toLowerCase() === x.detail.toLowerCase()) || x.detail || x.role; const nz = x.weekly.find(v => v);
+      return { id: uid(), delivery_role: dr, workstream: x.workstream || 'Cross-Workstream', start_alloc: nz === 40 ? 40 : 20, start_reason: '', ramp_at: null, ramp_reason: '', end_after: 'support', manual: { weekly: x.weekly, rate_role: x.role, location: x.loc } }; });
+    const bad = resources.filter(r => !rc.some(c => c.role === r.manual.rate_role && c.loc === r.manual.location)).map(r => r.manual.location + ' ' + r.manual.rate_role);
+    if (bad.length) throw new Error('These Role and Location pairs are not on the Rate Card, so they cannot be priced: ' + [...new Set(bad)].join(', ') + '. Fix them in the sheet, then sync again.');
+    const pl = E.plan; pl.resources = resources; pl.sprints_fixed = before.T.sprints;
+    let M = estCalc(E); if (M.T.weeks !== R.weeks) { const sup = Math.max(1, (pl.phases.support || 2) + (R.weeks - M.T.weeks)); pl.phases = { ...pl.phases, support: sup }; M = estCalc(E); }
+    tab.lay = { weeks: R.weeks, rows: R.physRows }; tab.snap = sheetSnap(M); st.diff = sheetDiff(R, M); st.diffErr = ''; E.gap = null; E.at = Date.now(); estSave();
+    const ch = sheetChanges(bs, tab.snap); toast(ch.length ? 'Synced from the sheet. ' + ch.slice(0, 3).join(' · ') : 'Synced. The app already matched the sheet.', 7000);
+  } catch (e) { st.err = 'Sync failed. ' + estErrMsg(e); }
+  finally { st.busy = false; renderPage(); }
+}
 async function exportRetry(d) {
   const st = S.est || (S.est = {}); if (st.busy) return; st.busy = true; st.err = ''; st.step = 'Creating the staffing sheet…'; renderPage();
   const e = await exportSafe(d, t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }); estSave(); st.busy = false; renderPage(); toast(e ? 'The staffing sheet could not be created.' : 'Staffing sheet ready', 5000);
 }
 function sheetCard(d, E) {
-  const I = E.sheetInfo; if (!I && !E.sheet) return null;
+  const I = E.sheetInfo, st = S.est || {}; if (!I && !E.sheet) return null;
   if (I && I.err) return h('div', { class: 'card est-warn', role: 'alert' }, h('h2', {}, 'Staffing Sheet Not Created'), h('p', { style: 'margin:0 0 8px' }, I.err), h('p', { class: 'small', style: 'margin:0 0 10px' }, 'The estimate below is complete. The staffing sheet is how the plan is reviewed and adjusted, so retry before sharing it.'), h('button', { class: 'btn sm', onclick: () => exportRetry(d) }, 'Retry Staffing Sheet'));
-  const last = E.sheet.tabs[E.sheet.tabs.length - 1], kids = [
-    h('div', { class: 'sx-head' }, h('h2', {}, 'Staffing Sheet'), h('a', { class: 'mn-btn', href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open Sheet ↗')),
-    h('div', { class: 'sx-meta' }, h('div', { class: 'sx-name' }, E.sheet.name), h('div', { class: 'sx-tab' }, 'Current tab: ' + (I && I.tab || last.title) + (E.sheet.tabs.length > 1 ? ' · ' + E.sheet.tabs.length + ' versions in this sheet' : '')))];
-  if (I) kids.push(h('div', {}, I.ok ? h('span', { class: 'sx-pill sx-ok' }, '✓ Totals match this estimate · ' + I.hours.toLocaleString() + ' hrs · ' + usd(I.cost)) : h('span', { class: 'sx-pill sx-bad' }, '! Sheet shows ' + I.hours.toLocaleString() + ' hrs · ' + usd(I.cost) + ', which differs from this estimate. Check the Rate Card tab.')));
-  if (I && I.prev) kids.push(I.changes.length ? h('div', { class: 'sx-chg' }, h('h4', { class: 'est-h' }, 'Changes from ' + I.prev), h('ul', { class: 'est-ul' }, I.changes.map(x => h('li', {}, x)))) : h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'No changes from ' + I.prev + '.'));
+  const M = estCalc(E); const kids = [h('div', { class: 'sx-head' }, h('a', { class: 'mn-btn', href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open Sheet ↗'), h('button', { class: 'mn-btn', disabled: !!st.busy, title: 'Reads the sheet and updates this estimate to match it', onclick: () => sheetSync(d) }, 'Sync Sheet'))];
+  if (st.diff && M) kids.push(h('div', { class: 'sx-warn', role: 'alert' }, h('span', { class: 'sx-pill sx-bad' }, '! The sheet does not match this estimate'), h('span', { class: 'small' }, ' Sheet: ' + st.diff.hours.toLocaleString() + ' hrs · ' + usd(st.diff.cost) + '. Estimate: ' + M.T.hours.toLocaleString() + ' hrs · ' + usd(M.T.cost) + '. Sync Sheet to pull the sheet\'s changes into the estimate.')));
+  else if (st.diffErr) kids.push(h('div', { class: 'sx-warn small muted' }, 'Could not check the sheet: ' + st.diffErr));
   return h('div', { class: 'card' }, ...kids);
 }
 function staffingView() {
   const d = S.draft; const E = estOf(d); const st = S.est || (S.est = {});
   const when = new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
-  const busy = !!st.busy;
+  const busy = !!st.busy; if (E.sheet && st.chkOpen !== S.cur.id) { st.chkOpen = S.cur.id; setTimeout(() => sheetCheck(d, true), 0); }
   const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '.'),
     est2(estField(E, 'start', 'Project start date *', { type: 'date' }),
       estFolder(E)),
