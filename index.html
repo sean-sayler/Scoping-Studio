@@ -2042,7 +2042,10 @@ function gapRow(d, g) {
       let fit; try { fit = g.extra ? await fitExtra(d, g, a, refs) : await fitAnswer(d, g, a, refs); if (g.extra && !fit.length) { toast('No fitting place found in the text. Your answer is recorded and used when you regenerate or revise.', 4500); return resolveGap(d, g, a); } } catch (e) { toast('Could not fit it automatically: ' + (e.message || 'try again') + '. Using your words as written.', 4500); return resolveGap(d, g, a); }
       preview(a, fit);
     };
-    row.replaceChildren(...head(), ta, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
+    const ctx = () => { if (g.extra) return h('p', { class: 'small muted', style: 'margin:6px 0' }, 'Flagged by the review for ' + g.loc.replace(/ · not yet marked in text$/, '') + '. There is no marker in the document text for it.');
+      const refs = gapRefs(d, g); const clip = v => { if (v.length <= 700) return v; const i = Math.max(0, v.search(gapRe(g.q))); const a = Math.max(0, i - 300); return (a ? '…' : '') + v.slice(a, a + 700) + (a + 700 < v.length ? '…' : ''); };
+      return refs.length ? h('div', { style: 'margin:6px 0' }, h('div', { class: 'loc' }, 'In the document' + (refs.length > 1 ? ' (' + refs.length + ' places)' : '')), ...refs.slice(0, 3).map(r => h('div', { class: 'gp-box', style: 'margin-top:4px' }, rich(clip(r.v)))), refs.length > 3 ? h('div', { class: 'small muted' }, '+ ' + (refs.length - 3) + ' more') : null) : null; };
+    row.replaceChildren(...head(), ctx(), ta, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
       h('button', { class: 'btn sm dark', onclick: go }, 'Save Answer'), h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
     ta.focus();
   };
