@@ -172,6 +172,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .gi{border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:0 8px 8px 0;padding:8px 12px;background:#fff}
 .gp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}.gp-box{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;background:#F0F3F6;max-height:220px;overflow:auto}.gp-box.new{background:#EAF2F7;border-color:#77B0CC}.gp-box p{margin:4px 0}.gp-box ul{margin:4px 0;padding-left:18px}@media(max-width:700px){.gp{grid-template-columns:1fr}}
 .rk.is-done,.gi.is-done{opacity:.7}.resolved-box{margin-top:10px}.resolved-box summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--slate)}
+.gm-list{margin-top:10px;display:grid;gap:8px;max-height:420px;overflow:auto}.gm{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff}.gm-t{min-width:0}.gm-p{margin-top:2px}.gm-c{display:flex;gap:14px;flex:none;font-size:13px}.gm-ck{display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap}@media(max-width:700px){.gm{flex-direction:column}}
 .gi .loc{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);font-weight:700}
 .rk{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
 /* modal / toast */
@@ -732,10 +733,101 @@ function inputsView() {
       h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => nf.click(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nf.click(); } }, ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('over'); }, ondragleave: e => e.currentTarget.classList.remove('over'), ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); nf.files = e.dataTransfer.files; nf.dispatchEvent(new Event('change')); } },
         h('b', {}, 'Drop discovery notes here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.')), nf,
       h('div', { class: S.errs.notes ? 'field-err' : '' }, h('div', { id: 'noteslist' }), h('div', { class: 'err-msg' }, S.errs.notes || ''))),
+    granolaCard(),
     h('div', { class: 'card' }, h('h2', {}, 'Provided Documents'), h('p', { class: 'hint' }, 'RFPs, requirements decks, current-state architecture, data dictionaries, volume spreadsheets. Toggle off anything you do not want used.'), drop, input, files),
     h('div', { class: 'card' }, h('h2', {}, 'Draft Checklist'), ready,
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: startGenerate }, S.draft ? 'Regenerate Draft' : 'Generate Draft'),
         S.draft ? h('button', { class: 'btn', onclick: () => { S.tab = 'draft'; renderTop(); renderPage(); } }, 'View Current Draft') : null)));
+}
+/* ============ Granola meetings as discovery material ============ */
+function gErr(e) {
+  const c = e && e.code;
+  if (['not_granted', 'capability_disabled', 'capability_removed', 'held_export'].includes(c)) return 'Granola is not available in this view. Open Scoping Studio in claude.ai to use it.';
+  if (c === 'server_not_connected' || c === 'selection_required') return 'Add the Granola connector in claude.ai under Settings, Connectors, then try again.';
+  if (c === 'needs_reauth') return 'Reconnect the Granola connector in claude.ai under Settings, Connectors, then try again.';
+  if (c === 'approval_required' || c === 'not_in_manifest' || c === 'consent_required') return 'Allow the Granola connector when claude.ai asks, then try again.';
+  return 'Granola: ' + ((e && e.message) || 'something went wrong') + (e && e.retryable ? ' (you can try again)' : '');
+}
+const gText = r => { if (!r) return ''; const p = r.payload; if (typeof p === 'string') return p; if (p && typeof p.text === 'string') return p.text; const t = A_(r.content).filter(c => c.type === 'text').map(c => c.text).join('\n'); return t || (p ? JSON.stringify(p) : ''); };
+async function gCall(tool, input) {
+  const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
+  return mcp.callTool('Granola', tool, input, { cache: { staleTime: 0, gcTime: 60000, refresh: true } });
+}
+function parseMeetings(txt) {
+  const out = []; const re = /<meeting\s([^>]*)>([\s\S]*?)<\/meeting>/g; let m;
+  while ((m = re.exec(txt))) {
+    const at = {}; m[1].replace(/(\w+)="([^"]*)"/g, (x, k, v) => { at[k] = dec(v); }); if (!at.id) continue;
+    const pm = /<known_participants>([\s\S]*?)<\/known_participants>/.exec(m[2]);
+    out.push({ id: at.id, title: at.title || 'Untitled meeting', at: at.meeting_at || at.created_at || '', people: pm ? dec(pm[1]).replace(/\s+/g, ' ').trim() : '' });
+  }
+  return out;
+}
+function parseGNotes(txt) {
+  const pn = /<private_notes>([\s\S]*?)<\/private_notes>/.exec(txt), sm = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(txt);
+  let summary = sm ? dec(sm[1]).trim() : ''; if (/^no summary$/i.test(summary)) summary = '';
+  return { notes: pn ? dec(pn[1]).trim() : '', summary };
+}
+async function gTranscript(id) {
+  let off = 0, out = '';
+  for (let i = 0; i < 8; i++) {
+    const r = await gCall('get_meeting_transcript', { meeting_id: id, offset: off, max_chars: 40000 });
+    let o = r && r.payload; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { o = null; } } else if (o && typeof o.text === 'string') { try { o = JSON.parse(o.text); } catch (e) { } }
+    if (!o || !o.transcript) { if (i === 0) return null; break; }
+    out += (typeof o.transcript === 'string' ? o.transcript : JSON.stringify(o.transcript)); if (!o.truncated || o.next_offset == null || out.length >= MAX_DOC_CHARS) break; off = o.next_offset;
+  }
+  return out;
+}
+const gDate = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+const gFile = (m, kind) => S.files.find(f => f.gid === m.id && f.gkind === kind);
+async function granToggle(m, kind, on) {
+  const k = m.id + kind; const G = S.gran; G.rowBusy[k] = true; G.err = ''; granRefresh();
+  try {
+    const ex = gFile(m, kind);
+    if (ex) { ex.include = on; queue('f:' + ex.id, () => S.store.saveFile(ex)); }
+    else if (on) {
+      let body;
+      if (kind === 'notes') { const r = await gCall('get_meetings', { meeting_ids: [m.id], attachments: 'none' }); const n = parseGNotes(gText(r)); body = [n.summary ? '## Granola summary\n' + n.summary : '', n.notes ? '## Meeting notes\n' + n.notes : ''].filter(Boolean).join('\n\n'); if (!body) throw { message: 'This meeting has no notes or summary yet.' }; }
+      else { body = await gTranscript(m.id); if (!body || !body.trim()) throw { message: 'No transcript is stored for this meeting.' }; }
+      let text = ('Meeting: ' + m.title + (m.at ? ' (' + gDate(m.at) + ')' : '') + (m.people ? '\nParticipants: ' + m.people : '') + '\n\n' + body).replace(/\u0000/g, '').trim(); let truncated = false;
+      if (text.length > MAX_DOC_CHARS) { text = text.slice(0, MAX_DOC_CHARS); truncated = true; }
+      const f = { id: uid(), pid: S.cur.id, name: 'Granola · ' + m.title + (m.at ? ' · ' + gDate(m.at) : '') + (kind === 'transcript' ? ' (transcript)' : ' (notes)'), ext: 'granola', size: text.length, chars: text.length, truncated, include: true,
+        note: kind === 'transcript' ? 'Granola meeting transcript' : 'Granola meeting notes and summary', text, added: Date.now(), gid: m.id, gkind: kind, gtitle: m.title, gat: m.at, gpeople: m.people };
+      S.files.push(f); queue('f:' + f.id, () => S.store.saveFile(f));
+    }
+  } catch (e) { G.err = gErr(e); }
+  delete G.rowBusy[k]; granRefresh(); fileListRefresh(); readyRefresh();
+}
+async function granSearch() {
+  const G = S.gran; if (G.busy) return; G.busy = true; G.err = ''; granRefresh();
+  try {
+    const inp = { limit: 40 }; const q = (G.q || '').trim(); if (q) inp.query = q;
+    const days = parseInt(G.days, 10); if (days) inp.from_date = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    const r = await gCall('search_meetings', inp); G.results = parseMeetings(gText(r));
+  } catch (e) { G.err = gErr(e); }
+  G.busy = false; granRefresh();
+}
+function granRefresh() { const el = $('#gran-body'); if (el) el.replaceChildren(...granBody().filter(Boolean)); }
+function granBody() {
+  const G = S.gran; const rows = [...(G.results || [])]; const have = new Set(rows.map(r => r.id));
+  S.files.filter(f => f.gid && !have.has(f.gid)).forEach(f => { have.add(f.gid); rows.push({ id: f.gid, title: f.gtitle || f.name, at: f.gat || '', people: f.gpeople || '', earlier: true }); });
+  const q = h('input', { type: 'text', value: G.q || '', placeholder: 'Customer, project or person', 'aria-label': 'Search Granola meetings', oninput: e => { G.q = e.target.value; G.touched = true; }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); granSearch(); } } });
+  const days = h('select', { style: 'width:auto;flex:none', 'aria-label': 'How far back', onchange: e => { G.days = e.target.value; } }, [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['180', 'Last 6 months'], ['365', 'Last year'], ['0', 'All time']].map(([v, t]) => h('option', { value: v, selected: String(G.days) === v }, t)));
+  const chk = (m, kind, label) => { const f = gFile(m, kind), busy = G.rowBusy[m.id + kind];
+    return h('label', { class: 'gm-ck' }, h('input', { type: 'checkbox', checked: !!(f && f.include), disabled: !!busy, onchange: e => granToggle(m, kind, e.target.checked) }), busy ? 'Adding…' : label + (f ? ' · ' + fmtK(f.chars) : '')); };
+  return [
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center' }, h('div', { style: 'flex:1;min-width:200px' }, q), days, h('button', { class: 'btn dark', style: 'flex:none', disabled: G.busy, onclick: granSearch }, G.busy ? 'Searching…' : 'Find Meetings')),
+    G.err ? h('div', { class: 'banner warn', style: 'margin-top:10px' }, G.err) : null,
+    rows.length ? h('div', { class: 'gm-list' }, rows.map(m => h('div', { class: 'gm' }, h('div', { class: 'gm-t' }, h('b', {}, m.title), h('span', { class: 'small muted' }, (m.at ? ' · ' + gDate(m.at) : '') + (m.earlier ? ' · added earlier' : '')),
+      m.people ? h('div', { class: 'small muted gm-p' }, m.people.length > 130 ? m.people.slice(0, 130) + '…' : m.people) : null), h('div', { class: 'gm-c' }, chk(m, 'notes', 'Notes'), chk(m, 'transcript', 'Transcript')))))
+      : (G.results ? h('p', { class: 'small muted', style: 'margin-top:10px' }, 'No meetings found. Try a different name or a longer time range.') : h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Search your Granola meetings, then tick Notes and/or Transcript for the ones to use.')),
+  ];
+}
+function granolaCard() {
+  const G = S.gran || (S.gran = { q: '', days: '180', results: null, busy: false, err: '', rowBusy: {}, pid: null });
+  if (G.pid !== S.cur.id) { G.pid = S.cur.id; G.q = S.cur.customer || ''; G.touched = false; G.results = null; G.err = ''; G.rowBusy = {}; }
+  if (!G.touched) G.q = S.cur.customer || '';
+  return h('div', { class: 'card' }, h('h2', {}, 'Granola Meetings'), h('p', { class: 'hint' }, 'Pull in notes and transcripts from your Granola meetings as more discovery material. Tick what to use, untick to leave it out. Ticked meetings are saved with this project and treated like your discovery notes.'),
+    h('div', { id: 'gran-body' }, ...granBody().filter(Boolean)));
 }
 function syncNotes() { const p = S.cur; p.notes = (p.noteFiles || []).map(f => '--- ' + f.name + ' ---\n' + f.text).join('\n\n'); }
 function notesListRefresh() {
@@ -757,7 +849,7 @@ function fileListRefresh() {
   const inc = S.files.filter(f => f.include); const tot = inc.reduce((a, f) => a + f.chars, 0);
   el.replaceChildren(
     ...S.files.map(f => h('div', { class: 'file' },
-      h('div', { class: 'fh' }, h('input', { type: 'checkbox', checked: f.include, 'aria-label': 'Use ' + f.name, onchange: e => { f.include = e.target.checked; queue('f:' + f.id, () => S.store.saveFile(f)); fileListRefresh(); readyRefresh(); } }),
+      h('div', { class: 'fh' }, h('input', { type: 'checkbox', checked: f.include, 'aria-label': 'Use ' + f.name, onchange: e => { f.include = e.target.checked; queue('f:' + f.id, () => S.store.saveFile(f)); fileListRefresh(); readyRefresh(); granRefresh(); } }),
         h('span', { class: 'badge' }, f.ext), h('span', { class: 'nm' }, f.name), h('span', { class: 'spacer' }),
         h('span', { class: 'small muted' }, fmtK(f.chars) + ' chars'),
         f.truncated ? h('span', { class: 'badge warn' }, 'trimmed') : null, f.chars === 0 ? h('span', { class: 'badge warn' }, 'no text found') : null,
@@ -768,7 +860,7 @@ function fileListRefresh() {
     S.files.length ? h('div', { class: 'small muted', style: 'margin-top:10px' }, inc.length + ' included · ' + fmtK(tot) + ' characters' + (tot > CTX_BUDGET - (S.cur.notes || '').length ? ' — larger than a single drafting pass can read, so the biggest documents will be condensed to fit.' : ' — fits in a single drafting pass.')) : '');
 }
 async function removeFile(f) {
-  S.files = S.files.filter(x => x.id !== f.id); fileListRefresh(); readyRefresh();
+  S.files = S.files.filter(x => x.id !== f.id); fileListRefresh(); readyRefresh(); granRefresh();
   try { await S.store.deleteFile(f.id, f.pid); } catch (e) { toast('Remove failed: ' + e.message); }
 }
 async function addFiles(list) {
@@ -863,8 +955,9 @@ function buildSources() {
   let remaining = Math.max(20000, CTX_BUDGET - (p.notes || '').length); const alloc = {}; const trimmed = [];
   [...inc].sort((a, b) => a.text.length - b.text.length).forEach((f, i, arr) => { const share = Math.floor(remaining / (arr.length - i)); const take = Math.min(f.text.length, share); alloc[f.id] = take; remaining -= take; if (take < f.text.length) trimmed.push(f.name); });
   const q = s => s.replace(/"/g, "'");
-  const docs = inc.map(f => '<document name="' + q(f.name) + '" type="' + f.ext + '"' + (f.note ? ' description="' + q(f.note) + '"' : '') + '>\n' + f.text.slice(0, alloc[f.id]) + (alloc[f.id] < f.text.length ? '\n[…trimmed for length…]' : '') + '\n</document>').join('\n');
-  return { text: '<scoping_notes>\n' + p.notes + '\n</scoping_notes>\n\n<client_documents>\n' + (docs || '(none provided)') + '\n</client_documents>' + ((S.draft && S.draft.resolved && S.draft.resolved.length) ? '\n\n<answered_questions>\nThe author answered these open questions. Treat the answers as authoritative.\n' + S.draft.resolved.map(r => '- Q: ' + r.q + '\n  A: ' + r.a).join('\n') + '\n</answered_questions>' : ''), trimmed, names: inc.map(f => f.name) };
+  const one = f => '<document name="' + q(f.name) + '" type="' + f.ext + '"' + (f.note ? ' description="' + q(f.note) + '"' : '') + '>\n' + f.text.slice(0, alloc[f.id]) + (alloc[f.id] < f.text.length ? '\n[…trimmed for length…]' : '') + '\n</document>';
+  const gran = inc.filter(f => f.gid).map(one).join('\n'); const docs = inc.filter(f => !f.gid).map(one).join('\n');
+  return { text: '<scoping_notes>\n' + p.notes + (gran ? '\n\n[Meeting notes and transcripts pulled from Granola, part of discovery]\n' + gran : '') + '\n</scoping_notes>\n\n<client_documents>\n' + (docs || '(none provided)') + '\n</client_documents>' + ((S.draft && S.draft.resolved && S.draft.resolved.length) ? '\n\n<answered_questions>\nThe author answered these open questions. Treat the answers as authoritative.\n' + S.draft.resolved.map(r => '- Q: ' + r.q + '\n  A: ' + r.a).join('\n') + '\n</answered_questions>' : ''), trimmed, names: inc.map(f => f.name) };
 }
 function common(mode) {
   const p = S.cur;
