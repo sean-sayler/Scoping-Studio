@@ -1572,7 +1572,8 @@ function normPlan(o) {
     resources.push({ id: uid(), delivery_role: role, workstream: S_(r.workstream).trim() || 'Cross-Workstream', start_alloc: sa, start_reason: S_(r.start_reason).trim(), ramp_at: sa === 20 ? ra : null, ramp_reason: S_(r.ramp_reason).trim(), end_after: phIdx(ea) < 1 ? 'support' : ea }); });
   return { phases, phase_reasons: A_(o.phase_reasons).map(S_).filter(Boolean), resources, notes: A_(o.notes).map(S_).filter(Boolean) };
 }
-function estMissing(E) { const I = E.inputs, m = []; if (!I.start) m.push('start'); I.clouds = S.cur.impl || ''; return m; }
+const safeDocUrlAny = v => { try { return new URL(S_(v).trim()).protocol === 'https:'; } catch (e) { return false; } };
+function estMissing(E) { const I = E.inputs, m = []; if (!I.start) m.push('start'); if (!safeDocUrlAny(I.folder)) m.push('folder'); I.clouds = S.cur.impl || ''; return m; }
 async function runEstimate(d) {
   const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
   const miss = estMissing(E); if (miss.length) { st.miss = miss; st.err = ''; renderPage(); toast('Add the missing inputs first'); return; }
@@ -1610,13 +1611,13 @@ function estField(E, k, label, o = {}) {
 function estFolder(E) {
   const wrap = h('div', { id: 'ew-folder' }); const url = v => { const t = S_(v).trim(); try { const u = new URL(t); return u.protocol === 'https:' ? u.href : ''; } catch (e) { return ''; } };
   const draw = (editing) => {
-    const link = url(E.inputs.folder); const kids = [h('label', { class: 'l', for: 'e-folder' }, 'Shared Drive Folder')];
+    const link = url(E.inputs.folder); const kids = [h('label', { class: 'l', for: 'e-folder' }, 'Shared Drive Folder ', h('span', { class: 'req', 'aria-label': 'required' }, '*'))]; const need = (S.est && S.est.miss || []).includes('folder');
     if (link && !editing) kids.push(h('div', { class: 'est-link' }, h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Open Shared Drive folder ↗'), h('button', { class: 'btn sm', onclick: () => draw(true) }, 'Change'), h('button', { class: 'btn sm', onclick: () => { E.inputs.folder = ''; estSave(); draw(true); } }, 'Clear')));
     else { const inp = h('input', { type: 'text', id: 'e-folder', placeholder: 'Paste the folder link' }); inp.value = E.inputs.folder || '';
       const commit = () => { const v = inp.value.trim(); if (v === (E.inputs.folder || '')) { if (url(v)) draw(false); return; } E.inputs.folder = v; estSave(); if (url(v)) draw(false); else { const m = $('#e-folder-msg'); if (m) m.textContent = v ? 'Paste a full https link to the folder.' : ''; } };
       inp.addEventListener('blur', commit); inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
-      kids.push(inp, h('div', { class: 'err-msg', id: 'e-folder-msg' })); if (editing) setTimeout(() => inp.focus(), 0); }
-    wrap.replaceChildren(...kids);
+      kids.push(inp, h('div', { class: 'err-msg', id: 'e-folder-msg' }, need ? 'Required before estimating. Paste the link to the folder.' : '')); if (editing) setTimeout(() => inp.focus(), 0); }
+    wrap.className = need && !(link && !editing) ? 'field-err' : ''; wrap.replaceChildren(...kids);
   };
   draw(false); return wrap;
 }
