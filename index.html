@@ -746,7 +746,7 @@ function inputsView() {
         const i = h('input', { type: 'text', id: 'f-website', value: p.website || '', placeholder: 'https://www.customer.com', oninput: e => { p.website = e.target.value; sync(); touchProject(); } }); sync();
         return h('div', { class: 'w-web' }, h('label', { class: 'l', for: 'f-website' }, 'Customer website'), h('div', { class: 'row', style: 'flex-wrap:nowrap' }, i, lnk));
       })())),
-    cc('notes', 'Discovery Notes', h('p', { class: 'hint' }, 'The authoritative source. Client documents are supporting context; if they disagree with your notes, your notes win and the conflict is flagged.'),
+    cc('notes', 'Discovery Notes', h('p', { class: 'hint' }, 'The authoritative source, together with any Granola meetings you add below. You need one or the other. Supporting resources are context; if they disagree with your notes or Granola meetings, the notes and meetings win and the conflict is flagged.'),
       h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => nf.click(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nf.click(); } }, ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('over'); }, ondragleave: e => e.currentTarget.classList.remove('over'), ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); nf.files = e.dataTransfer.files; nf.dispatchEvent(new Event('change')); } },
         h('b', {}, 'Drop discovery notes here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.')), nf,
       h('div', { class: S.errs.notes ? 'field-err' : '' }, h('div', { id: 'noteslist' }), h('div', { class: 'err-msg' }, S.errs.notes || ''))),
@@ -812,7 +812,7 @@ async function granToggle(m, kind, on) {
       S.files.push(f); queue('f:' + f.id, () => S.store.saveFile(f));
     }
   } catch (e) { G.err = gErr(e); }
-  delete G.rowBusy[k]; granRefresh(); fileListRefresh(); readyRefresh();
+  delete G.rowBusy[k]; S.errs.notes = ''; const en = $('#noteslist'); if (en && en.nextSibling) en.nextSibling.textContent = ''; granRefresh(); fileListRefresh(); readyRefresh();
 }
 async function granSearch() {
   const G = S.gran; if (G.busy) return; G.busy = true; G.err = ''; granRefresh();
@@ -1000,7 +1000,7 @@ Salesforce implementation: ${p.impl}${p.website && p.website.trim() ? '\nCustome
 Audience: business and technical stakeholders. Lead with outcomes (what the client can do, what is replaced or eliminated). Keep full technical credibility with precise platform terminology wherever the sources support it.
 
 SOURCE RULES
-- <scoping_notes> are authoritative. <client_documents> are supporting context: you may use facts from them and must attribute them inline in parentheses, e.g. (per RFP.pdf). If a client document contradicts the notes, follow the notes.
+- <scoping_notes> (the author's discovery notes and any Granola meeting notes and transcripts) are authoritative. <client_documents> are supporting context: you may use facts from them and must attribute them inline in parentheses, e.g. (per RFP.pdf). If a client document contradicts the notes, follow the notes.
 - Use only what is in the sources. NEVER invent systems, volumes, integrations, users, timelines, licenses, environments, names or commitments. You may use general Salesforce platform knowledge only to explain HOW a stated need is met, never to add scope.
 - Where the sources are thin or ambiguous on something the section needs, insert an inline marker in exactly this form: [GAP: specific, answerable question]. One question per marker. Do not paper over gaps with vague language.
 - Tone: confident, clean, professional, trust-forward. No hype or filler (avoid "seamless", "robust", "cutting-edge", "leverage", "best-in-class", "holistic"). Plain words, short sentences.
@@ -1167,7 +1167,7 @@ function validate() {
   const p = S.cur;
   if (!p.customer.trim()) { S.errs.customer = 'Which customer is this for?'; return 'customer'; }
   if (vagueImpl(p.impl || '')) { S.errs.impl = 'Which Salesforce implementation? Name the clouds/products and the scope (e.g. "Health Cloud for patient support with Data Cloud and MuleSoft").'; return 'impl'; }
-  if (!(p.notes || '').trim()) { S.errs.notes = 'Upload your discovery notes first. The draft uses only what is in them.'; return 'notes'; }
+  if (!(p.notes || '').trim() && !S.files.some(f => f.gid && f.include)) { S.errs.notes = 'Add discovery notes, or select Granola meetings below. The draft uses only what is in them.'; return 'notes'; }
   return null;
 }
 function startGenerate() {
@@ -1582,7 +1582,7 @@ function sectionChat(d, c0, afterKey, opt) {
 }
 
 /* ============ process flows ============ */
-const SRC_RULES = 'Source rules: <scoping_notes> are authoritative; <client_documents> are supporting context. Use only what is in the sources or the author text. Never invent systems, steps, roles, volumes or commitments. If something is unclear, keep the wording generic rather than guessing.';
+const SRC_RULES = 'Source rules: <scoping_notes> (discovery notes and Granola meetings) are authoritative; <client_documents> are supporting context. Use only what is in the sources or the author text. Never invent systems, steps, roles, volumes or commitments. If something is unclear, keep the wording generic rather than guessing.';
 const stepTxt = x => typeof x === 'string' ? x : S_(x.title) + ' ' + S_(x.description);
 function ensureProc(p) {
   if (!Array.isArray(p.steps)) p.steps = [];
