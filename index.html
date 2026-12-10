@@ -694,11 +694,11 @@ function renderPage() {
 /* ============ inputs ============ */
 function vagueImpl(s) { const t = s.trim().toLowerCase(); return t.length < 8 || /^(salesforce|sfdc|crm|an? )?(implementation|project|engagement|rollout)?$/.test(t) || t.split(/\s+/).length < 2; }
 function readiness() {
-  const p = S.cur; const words = (p.notes || '').trim().split(/\s+/).filter(Boolean).length; const docs = S.files.filter(f => f.include).length;
+  const p = S.cur; const words = (p.notes || '').trim().split(/\s+/).filter(Boolean).length; const gm = new Set(S.files.filter(f => f.gid && f.include).map(f => f.gid)).size; const docs = S.files.filter(f => f.include && !f.gid).length;
   return [
     [!!p.customer.trim(), 'Customer named'],
     [!vagueImpl(p.impl || ''), 'Salesforce implementation specified (clouds / products and scope)'],
-    [words >= 40, 'Scoping notes added (' + words + ' words)' + (words < 40 ? ' — thin notes will produce many [GAP] markers' : '')],
+    [words > 0 || gm > 0, (words > 0 || gm > 0) ? 'Discovery notes added (' + [words > 0 ? words + ' words of scoping notes' : '', gm > 0 ? gm + ' Granola meeting' + (gm > 1 ? 's' : '') : ''].filter(Boolean).join(' + ') + ')' : 'No scoping notes or Granola meetings added — the draft will have many [GAP] markers'],
     [docs > 0, docs ? docs + ' client document' + (docs > 1 ? 's' : '') + ' included' : 'No client documents (optional)']
   ];
 }
