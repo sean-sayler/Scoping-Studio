@@ -45,6 +45,7 @@ main{min-width:0}
 .tab{all:unset;cursor:pointer;padding:10px 16px;font-weight:600;color:var(--slate);border-bottom:3px solid transparent}
 .tab:hover{color:var(--navy)}
 .tab:focus-visible{outline:2px solid var(--soft)}
+.lk-on .gi button,.lk-on .rk button,.lk-on .gi .x{display:none!important}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1239,7 +1240,7 @@ function genStrip() {
 }
 /* undo / redo: snapshots of the draft */
 function histKey() { return (S.cur ? S.cur.id : '') + '|' + (S.draft ? S.draft.generatedAt : ''); }
-function histBtns() { const H = S.hist, u = $('#hist-undo'), r = $('#hist-redo'), run = !!(S.gen && S.gen.running); if (u) u.disabled = !H || H.i <= 0 || run; if (r) r.disabled = !H || H.i >= H.st.length - 1 || run; }
+function histBtns() { const H = S.hist, u = $('#hist-undo'), r = $('#hist-redo'), run = !!(S.gen && S.gen.running); const lk = LK(); if (u) u.disabled = lk || !H || H.i <= 0 || run; if (r) r.disabled = lk || !H || H.i >= H.st.length - 1 || run; }
 function histSync() {
   const d = S.draft; if (!d) return; const j = JSON.stringify(d), k = histKey();
   if (!S.hist || S.hist.k !== k) { S.hist = { k, st: [j], i: 0 }; return histBtns(); }
@@ -1249,7 +1250,7 @@ function histSync() {
   histBtns();
 }
 function histGo(dir) {
-  const H = S.hist; if (!H || !S.draft || (S.gen && S.gen.running)) return; histSync();
+  const H = S.hist; if (!H || !S.draft || LK() || (S.gen && S.gen.running)) return; histSync();
   const n = H.i + dir; if (n < 0 || n >= H.st.length) return;
   H.i = n; S.draft = JSON.parse(H.st[n]); queueDraft(); renderTop(); rerender(); toast(dir < 0 ? 'Undone' : 'Redone');
 }
@@ -1260,7 +1261,7 @@ document.addEventListener('keydown', e => {
 });
 function onEdit() { S.draft.qaDirty = true; histSync(); queueDraft(); clearTimeout(onEdit.t); onEdit.t = setTimeout(wrapRefresh, 400); }
 function ed(obj, key, o = {}) {
-  if (S.static) { const v = S_(obj[key]); const el = h(o.single ? 'span' : 'div', { class: o.cls || '' }); if (v.trim()) el.append(o.single ? tokens(v) : rich(v)); return el; }
+  if (S.static || LK()) { const v = S_(obj[key]); const el = h(o.single ? 'span' : 'div', { class: o.cls || '' }); if (v.trim()) el.append(o.single ? tokens(v) : rich(v)); return el; }
   const box = h('div', { class: 'ed ' + (o.cls || ''), tabindex: '0', role: 'textbox', 'aria-label': o.label || 'Editable text. Press Enter to edit.' });
   const paint = () => { box.replaceChildren(); const v = obj[key]; if (!v || !S_(v).trim()) box.append(h('span', { class: 'ph' }, o.ph || 'Click to add')); else box.append(o.single ? tokens(S_(v)) : rich(S_(v))); };
   const start = () => {
@@ -1309,8 +1310,8 @@ function actionMenu(busy, d) {
   const root = h('div', { class: 'mn' }); let open = false;
   const items = [
     d.approved ? ['Revert To Draft', () => revertDraft(d)] : ['Approve Draft', () => approveDraft(d), busy], '-',
-    ['Regenerate Draft', startGenerate, busy], ['Copy Formatted', () => exportGuard(d, 'Copy Anyway', () => copyFormatted(d))], ['Download HTML', () => exportGuard(d, 'Download Anyway', () => downloadHtml(d))], '-',
-    ['Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : ''), versionsModal, busy], [S.reviseOpen ? 'Close Revise Section' : 'Revise Section', () => { S.reviseOpen = !S.reviseOpen; rerender(); }]];
+    ['Regenerate Draft', startGenerate, busy || !!d.approved], ['Copy Formatted', () => exportGuard(d, 'Copy Anyway', () => copyFormatted(d))], ['Download HTML', () => exportGuard(d, 'Download Anyway', () => downloadHtml(d))], '-',
+    ['Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : ''), versionsModal, busy || !!d.approved], [S.reviseOpen && !d.approved ? 'Close Revise Section' : 'Revise Section', () => { S.reviseOpen = !S.reviseOpen; rerender(); }, !!d.approved]];
   const chev = () => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); n.setAttribute('viewBox', '0 0 20 20'); n.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M4 7l6 6 6-6'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.4'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); n.appendChild(p); return n; };
   const btn = h('button', { class: 'mn-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); toggle(!open); } }, 'Actions', chev());
   const list = h('ul', { class: 'mn-list', role: 'menu', hidden: true }, items.map(it => it === '-' ? h('li', { role: 'separator' }, h('hr', { class: 'mn-div' })) :
@@ -1329,7 +1330,7 @@ function draftView() {
     h('button', { class: 'uri', id: 'hist-undo', title: 'Undo the last change (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => histGo(-1) }, uturn(false)),
     h('button', { class: 'uri', id: 'hist-redo', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', onclick: () => histGo(1) }, uturn(true)));
   const parts = [tb];
-  if (S.reviseOpen) parts.push(reviseCard(busy));
+  if (S.reviseOpen && !d.approved) parts.push(reviseCard(busy));
   if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Some uploaded documents were shortened so everything fit in one pass, so details from them may be missing: ' + d.trimmed.join(', ') + '. To get fuller coverage of the important ones, remove the less relevant documents on the Inputs tab and regenerate.'));
   if (d.qaStale) parts.push(h('div', { class: 'banner warn' }, 'Sections changed since the review ran. Re-run the review (Revise → Review) so gaps, conflicts and risks are current. Pillars and Out of Scope should also be checked against any changed Solution Design.'));
   parts.push(genStrip());
@@ -1347,11 +1348,12 @@ function reviseCard(busy) {
 function restorePrev() {
   try { const cur = JSON.stringify(S.draft); S.draft = JSON.parse(S.prevJson); S.prevJson = cur; queueDraft(); renderTop(); rerender(); toast('Restored the previous version'); } catch (e) { toast('Nothing to restore'); }
 }
-const ui = n => S.static ? null : n;
-function delBtn(fn, label) { return S.static ? null : h('button', { class: 'x', title: 'Remove', 'aria-label': label || 'Remove', onclick: fn }, '×'); }
+const LK = () => !!(!S.static && S.draft && S.draft.approved);
+const ui = n => (S.static || LK()) ? null : n;
+function delBtn(fn, label) { return (S.static || LK()) ? null : h('button', { class: 'x', title: 'Remove', 'aria-label': label || 'Remove', onclick: fn }, '×'); }
 function flagChip(item, flag, label) {
   if (!item[flag]) return null;
-  if (S.static) return h('span', { class: 'tagtxt d-flag' }, '[' + label + ']');
+  if (S.static || LK()) return h('span', { class: 'tagtxt d-flag' }, '[' + label + ']');
   return h('button', { class: 'chipbtn', title: 'Click to clear once confirmed with the client or team', onclick: e => { e.stopPropagation(); item[flag] = false; onEdit(); rerender(); } }, label);
 }
 function dcard(title, ...kids) { return h('div', { class: 'd-card' }, h('h4', {}, title), ...kids); }
@@ -1784,16 +1786,16 @@ function processCard(d, p, i, list) {
     const im = S.lucidImg[p.id], er = S.lucidErr[p.id];
     if (p.lucid && im) dg.replaceChildren(h('img', { src: im.src, alt: (p.title || 'Process') + ' diagram', style: 'display:block;margin:0 auto;max-width:100%;height:auto' }));
     else dg.replaceChildren(h('div', { class: 'd-mockempty' }, p.lucid ? (er || 'Loading the diagram from Lucidchart…') : (busy || lbusy) ? 'Claude is creating this diagram in Lucidchart…' : p.steps.length ? 'Not in Lucidchart yet. Choose Create In Lucidchart.' : 'No steps yet.'));
-    if (p.lucid && !S.static && !S.lucidSynced.has(p.id)) { S.lucidSynced.add(p.id); setTimeout(() => lucidSync(p, false), 0); }
+    if (p.lucid && !S.static && !LK() && !S.lucidSynced.has(p.id)) { S.lucidSynced.add(p.id); setTimeout(() => lucidSync(p, false), 0); }
   };
   const stepIdx = s => p.steps.indexOf(s) + 1;
   const drawDetail = () => {
     if (S.static) { detail.textContent = 'Click a step in the diagram to see its description.'; return; }
     const s = sel(); detail.className = s || S.static ? 'd-pdetail' : 'd-phint';
-    if (p.lucid) { if (!s) { detail.replaceChildren(); return; }
+    if (p.lucid || LK()) { if (!s) { detail.replaceChildren(); return; }
       const ln = (p.lanes.find(l => l.id === s.lane) || {}).name || '', nx = procEdges(p).filter(e => e.from === p.steps.indexOf(s)).map(e => stepIdx(p.steps[e.to]) + '. ' + p.steps[e.to].title + (e.label ? ' (' + e.label + ')' : ''));
       detail.replaceChildren(h('div', { class: 'd-split' }, h('div', { class: 'd-stephd', style: 'flex:1;margin:0' }, 'Step ' + stepIdx(s)), h('button', { class: 'btn sm', onclick: () => { S.selStep[p.id] = null; drawAll(); } }, 'Close')),
-        h('p', { style: 'margin:6px 0 2px;font-weight:700' }, s.title), h('p', { class: 'd-why', style: 'margin:0 0 6px' }, s.description || 'No description yet. Add a note to this shape in Lucidchart, then sync.'),
+        h('p', { style: 'margin:6px 0 2px;font-weight:700' }, s.title), h('p', { class: 'd-why', style: 'margin:0 0 6px' }, s.description || (p.lucid ? 'No description yet. Add a note to this shape in Lucidchart, then sync.' : 'No description.')),
         h('p', { class: 'small muted', style: 'margin:0' }, [ln && 'Lane: ' + ln, 'Type: ' + s.type, nx.length ? 'Goes to: ' + nx.join('; ') : 'End of flow'].filter(Boolean).join(' · '))); return; } if (!s) { detail.replaceChildren(h('p', { class: 'small muted' }, 'Click a step in the diagram or in the list above to view and edit its title and description.')); return; }
     const ti = h('input', { type: 'text', value: s.title, 'aria-label': 'Step title', oninput: e => { s.title = e.target.value; onEdit(); drawDiagram(); drawTiles(); } });
     const de = h('textarea', { rows: 3, 'aria-label': 'Step description', placeholder: 'What happens in this step and who does it', oninput: e => { s.description = e.target.value; onEdit(); } }); de.value = s.description;
@@ -1817,8 +1819,8 @@ function processCard(d, p, i, list) {
     if (S.static) { tiles.replaceChildren(); return; }
     tiles.replaceChildren(h('div', { class: 'd-stephd' }, 'Process Steps'),
       h('div', { class: 'd-steps' }, p.steps.map((s, j) => h('div', { class: 'd-step' + (S.selStep[p.id] === s.id ? ' on' : ''), onclick: () => { S.selStep[p.id] = S.selStep[p.id] === s.id ? null : s.id; drawAll(); } }, h('span', { class: 'n' }, j + 1), h('div', { class: 'tx' }, s.title || 'Untitled step'),
-        p.lucid ? null : h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: e => { e.stopPropagation(); move(j, -1); } }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: e => { e.stopPropagation(); move(j, 1); } }, '›'),
-          h('button', { class: 'x', 'aria-label': 'Remove step', onclick: e => { e.stopPropagation(); p.steps.forEach(x => { if (x.next) x.next = x.next.filter(n => n.to !== s.id); }); p.steps.splice(j, 1); if (S.selStep[p.id] === s.id) S.selStep[p.id] = null; onEdit(); drawAll(); } }, '×'))))));
+        p.lucid || LK() ? null : h('span', { class: 'mv' }, h('button', { class: 'x', title: 'Move earlier', 'aria-label': 'Move step earlier', onclick: e => { e.stopPropagation(); move(j, -1); } }, '‹'), h('button', { class: 'x', title: 'Move later', 'aria-label': 'Move step later', onclick: e => { e.stopPropagation(); move(j, 1); } }, '›'),
+          LK() ? null : h('button', { class: 'x', 'aria-label': 'Remove step', onclick: e => { e.stopPropagation(); p.steps.forEach(x => { if (x.next) x.next = x.next.filter(n => n.to !== s.id); }); p.steps.splice(j, 1); if (S.selStep[p.id] === s.id) S.selStep[p.id] = null; onEdit(); drawAll(); } }, '×'))))));
   };
   const helpBox = h('div', { class: 'd-help', role: 'tooltip' }), helpTxt = h('span', { class: 'd-abouttxt', tabindex: '0' }, 'About this Diagram');
   const drawHelp = () => helpBox.replaceChildren(p.lucid
@@ -1830,7 +1832,7 @@ function processCard(d, p, i, list) {
     : h('div', {}, h('b', {}, 'How this diagram works'), h('p', {}, 'Create In Lucidchart builds an editable swimlane diagram in your Lucid account, in the Torrent colors, from the steps above. After that, edit it in Lucidchart and sync the changes back here.')));
   const drawAll = () => { drawTiles(); drawDiagram(); drawDetail(); drawHelp(); };
   drawAll();
-  const laneBar = S.static || p.lucid ? null : h('div', { class: 'd-lanes' }, h('span', { class: 'd-stephd', style: 'margin:0' }, 'Lanes'), ...p.lanes.map((l, k) => h('span', { class: 'd-lane' }, ed(l, 'name', { single: true, ph: 'Lane' }), p.lanes.length > 1 ? h('button', { class: 'x', 'aria-label': 'Remove lane', onclick: () => { p.lanes.splice(k, 1); ensureProc(p); onEdit(); rerender(); } }, '×') : null)),
+  const laneBar = S.static || p.lucid || LK() ? null : h('div', { class: 'd-lanes' }, h('span', { class: 'd-stephd', style: 'margin:0' }, 'Lanes'), ...p.lanes.map((l, k) => h('span', { class: 'd-lane' }, ed(l, 'name', { single: true, ph: 'Lane' }), p.lanes.length > 1 ? h('button', { class: 'x', 'aria-label': 'Remove lane', onclick: () => { p.lanes.splice(k, 1); ensureProc(p); onEdit(); rerender(); } }, '×') : null)),
     h('button', { class: 'btn sm', onclick: () => { p.lanes.push({ id: uid(), name: 'New lane' }); onEdit(); rerender(); } }, '+ Add Lane'));
   return h('div', { class: 'd-card d-proc' },
     h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(p, 'title', { single: true, ph: 'Process name' })), delBtn(() => { list.splice(i, 1); onEdit(); rerender(); }, 'Remove process')),
@@ -1911,7 +1913,7 @@ function buildDoc(d) {
       ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s3.out_of_scope.push({ text: 'Not included: ', confirm: false }); onEdit(); rerender(); } }, '+ Add Item'))), ...subsFor(d, 'so')));
   }
   visTop(d).forEach(k => { if (k[0] === 'c') { const i = d.custom.findIndex(x => 'c' + x.id === k), c = d.custom[i]; if (c && (!S.static || S_(c.title).trim() || S_(c.body).trim())) kids.push(customSec(d, c, i)); } else if (secs[k]) kids.push(secs[k]); });
-  if (!S.static && !visTop(d).length) kids.push(emptyAdd(d));
+  if (!S.static && !LK() && !visTop(d).length) kids.push(emptyAdd(d));
   if (s1 && s1.glossary.length) kids.push(h('section', { class: 'd-band d-sec', id: 'd-terms' }, ui(h('details', {}, h('summary', {}, 'Terminology used across all sections (' + s1.glossary.length + ')'), h('div', { class: 'glos' }, s1.glossary.map(g => h('span', {}, g.term, g.note ? h('i', {}, ' · ' + g.note) : null)))))));
   kids.push(h('footer', { class: 'd-band d-foot' }, h('p', {}, h('b', {}, 'Torrent Consulting · Build Something Greater.')),
     h('p', {}, 'Draft for discussion. Scope, assumptions and exclusions are based on the discovery notes and provided documents for ' + d.customer + ' and are subject to confirmation.')));
@@ -2078,7 +2080,7 @@ function wrapup(d) {
     if (s4.consistency.length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Consistency Checks (' + s4.consistency.filter(x => !x.resolved).length + ')'),
       reviewList(d, 'consistency', s4.consistency, c => [c.issue, c.fix ? h('div', { class: 'small muted' }, 'Fix: ' + c.fix) : null], 'None.', 'rk')));
   } else blocks.push(h('div', { class: 'banner' }, 'The review of conflicts and risks has not been run. Use Revise → Review.'));
-  return h('div', {}, h('div', { class: 'small muted', style: 'margin:0 0 8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase' }, 'Before this goes out'), blocks);
+  return h('div', { class: LK() ? 'lk-on' : '' }, h('div', { class: 'small muted', style: 'margin:0 0 8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase' }, 'Before this goes out'), blocks);
 }
 function wrapRefresh() { const w = $('#wrapup'); if (w && w.querySelector('.gi textarea, .gp, .gi p.muted')) return; if (w && S.draft) w.replaceChildren(wrapup(S.draft)); }
 
