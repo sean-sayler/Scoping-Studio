@@ -52,7 +52,7 @@ main{min-width:0}
 .est-tile{background:var(--bg);border-radius:10px;padding:12px 14px}.est-tile .k{font-size:11.5px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}.est-tile .v{font-size:22px;font-weight:800;color:var(--navy)}.est-tile .s{font-size:12px;color:var(--slate)}
 .est-ul{margin:6px 0 0;padding-left:20px}.est-ul li{margin:3px 0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
-.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
+.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}.req{color:var(--orange);font-weight:800}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1551,7 +1551,7 @@ function estField(E, k, label, o = {}) {
   const miss = (S.est && S.est.miss || []).includes(k);
   const inp = o.area ? h('textarea', { rows: 2, id: 'e-' + k, placeholder: o.ph || '' }) : h('input', { type: o.type || 'text', id: 'e-' + k, placeholder: o.ph || '' });
   inp.value = E.inputs[k] || ''; inp.addEventListener('input', () => { E.inputs[k] = inp.value; if (miss) { const w = $('#ew-' + k); w && w.classList.remove('field-err'); } estSave(); });
-  return h('div', { id: 'ew-' + k, class: miss ? 'field-err' : '' }, h('label', { class: 'l', for: 'e-' + k }, label), inp, o.hint ? h('div', { class: 'small muted' }, o.hint) : null, miss ? h('div', { class: 'err-msg' }, o.req || 'Required before estimating.') : null);
+  return h('div', { id: 'ew-' + k, class: miss ? 'field-err' : '' }, h('label', { class: 'l', for: 'e-' + k }, ...(label.endsWith(' *') ? [label.slice(0, -2) + ' ', h('span', { class: 'req', 'aria-label': 'required' }, '*')] : [label])), inp, o.hint ? h('div', { class: 'small muted' }, o.hint) : null, miss ? h('div', { class: 'err-msg' }, o.req || 'Required before estimating.') : null);
 }
 function est2(...a) { return h('div', { class: 'est-grid' }, ...a); }
 function estResults(d, E, live) {
@@ -1597,8 +1597,8 @@ function staffingView() {
   const d = S.draft; const E = estOf(d); const st = S.est || (S.est = {});
   const when = new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
   const busy = !!st.busy;
-  const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '. The start date is the only required input; nothing is guessed if it is missing.'),
-    est2(estField(E, 'start', 'Project start date (required)', { type: 'date' }),
+  const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '. * marks a required input; nothing is guessed if it is missing.'),
+    est2(estField(E, 'start', 'Project start date *', { type: 'date' }),
       estField(E, 'folder', 'Google Drive folder for the estimate', { hint: 'Used when the Google Sheet export is added. Not needed for the in-app estimate.', ph: 'Folder link or name' })),
     h('h4', { class: 'est-h' }, 'Optional'),
     est2(estField(E, 'target', 'Target go-live', { type: 'date' }), estField(E, 'budget', 'Budget cap (USD)', { ph: 'e.g. 1,500,000' }), estField(E, 'personas', 'User personas', { ph: 'Number or list' }),
