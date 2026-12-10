@@ -1615,7 +1615,7 @@ function estFolder(E) {
     else { const inp = h('input', { type: 'text', id: 'e-folder', placeholder: 'Paste the folder link' }); inp.value = E.inputs.folder || '';
       const commit = () => { const v = inp.value.trim(); if (v === (E.inputs.folder || '')) { if (url(v)) draw(false); return; } E.inputs.folder = v; estSave(); if (url(v)) draw(false); else { const m = $('#e-folder-msg'); if (m) m.textContent = v ? 'Paste a full https link to the folder.' : ''; } };
       inp.addEventListener('blur', commit); inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
-      kids.push(inp, h('div', { class: 'err-msg', id: 'e-folder-msg' }), h('div', { class: 'small muted' }, 'Used when the Google Sheet export is added. Not needed for the in-app estimate.')); if (editing) setTimeout(() => inp.focus(), 0); }
+      kids.push(inp, h('div', { class: 'err-msg', id: 'e-folder-msg' })); if (editing) setTimeout(() => inp.focus(), 0); }
     wrap.replaceChildren(...kids);
   };
   draw(false); return wrap;
