@@ -200,7 +200,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .uri svg{width:18px;height:18px}.uri:hover:not(:disabled){background:var(--bg)}.uri:focus-visible{outline:2px solid var(--soft);outline-offset:2px}.uri:disabled{color:var(--mist);border-color:var(--mist);cursor:default}
 .mn{position:relative;display:inline-block}
 .mn-btn{display:inline-flex;align-items:center;gap:8px;height:2rem;padding:0 16px;border:1px solid var(--line);border-radius:20px;background:#fff;color:var(--navy);font:inherit;font-weight:600;font-size:13px;cursor:pointer;transition:background .12s,border-color .12s}
-.mn-btn:hover{background:var(--bg);border-color:var(--mid)}.mn-btn:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+.mn-btn:hover{background:var(--bg);border-color:var(--mid)}.mn-btn:disabled{opacity:.55;cursor:not-allowed}.mn-btn:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
 .mn-btn svg{width:12px;height:12px;transition:transform .12s}.mn.open .mn-btn svg{transform:rotate(180deg)}
 .mn-list{position:absolute;z-index:30;top:calc(100% + 2px);right:0;min-width:11.5rem;margin:0;padding:4px 0;list-style:none;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 12px rgba(19,41,75,.18);font-size:12px;color:var(--navy)}
 .mn-item{display:flex;align-items:center;min-height:34px;padding:8px 12px;cursor:pointer;white-space:nowrap;background:none;border:0;width:100%;text-align:left;font:inherit;color:inherit}
@@ -1613,11 +1613,10 @@ function staffingView() {
   const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '. * marks a required input; nothing is guessed if it is missing.'),
     est2(estField(E, 'start', 'Project start date *', { type: 'date' }),
       estFolder(E)),
-    h('div', { class: 'row', style: 'margin-top:14px;gap:10px;align-items:center' }, h('button', { class: 'btn primary', disabled: busy, onclick: () => runEstimate(d) }, busy ? 'Working' : (E.plan ? 'Estimate Again' : 'Generate Estimate')),
-      busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
-      E.plan && !busy ? h('span', { class: 'small muted' }, 'Estimate Again re-sizes the work items and replaces the plan.') : null),
     st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err) : null);
-  return h('div', {}, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and clouds, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
+  const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
+    h('button', { class: 'mn-btn', disabled: busy, title: E.plan ? 'Re-sizes the work items and replaces the plan' : 'Reads the design and documents, sizes the work and builds the plan', onclick: () => runEstimate(d) }, busy ? 'Working' : (E.plan ? 'Estimate Again' : 'Generate Estimate')));
+  return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and clouds, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
 }
 function actionMenu(busy, d) {
   const root = h('div', { class: 'mn' }); let open = false;
