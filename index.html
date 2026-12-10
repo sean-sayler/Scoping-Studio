@@ -734,7 +734,7 @@ function inputsView() {
   const drop = h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => input.click(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } },
     ondragover: e => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'),
     ondrop: e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); } },
-    h('b', {}, 'Drop client documents here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.'));
+    h('b', {}, 'Drop additional documents here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.'));
   const files = h('div', { id: 'filelist' });
   setTimeout(() => { notesListRefresh(); readyRefresh(); fileListRefresh(); }, 0);
   return h('div', {},
