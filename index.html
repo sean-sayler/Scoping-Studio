@@ -1347,7 +1347,7 @@ const hid = (d, k) => !!(d.hide && d.hide[k]);
 function setHide(d, k, v) { (d.hide || (d.hide = {}))[k] = v; onEdit(); rerender(); }
 function lab(d, k, dflt) { const L = d.labels || (d.labels = {}); if (L[k] == null) L[k] = dflt; return ed(L, k, { single: true, ph: dflt }); }
 function labTxt(d, k, dflt) { return (d.labels && d.labels[k] != null && String(d.labels[k]).trim()) ? d.labels[k] : dflt; }
-const TOPKEYS = ['s1', 's2', 'sa', 'so'], SUBS = ['flows', 'flow', 'dp', 'mock'];
+const TOPKEYS = ['s1', 's2', 'sa', 'so'], SUBS = ['flows', 'flow', 'dp'];
 const TOPNAME = { s1: 'Solution Design', s2: 'Engagement Pillars', sa: 'Assumptions', so: 'Out of Scope' };
 const topData = (d, k) => (k === 'sa' || k === 'so') ? d.s3 : d[k];
 function topLabel(d, k) { const L = d.s3 && d.s3.labels; return k === 'sa' ? (L && L.ass) || 'Assumptions' : k === 'so' ? (L && L.oos) || 'Out of Scope' : labTxt(d, 'h_' + k, TOPNAME[k]); }
@@ -1433,7 +1433,7 @@ function subSec(d, u) {
     ed(u, 'body', { ph: 'Click to add text. Use "- " at the start of a line for bullets.' }));
 }
 const subsFor = (d, p) => (d.subs || []).filter(u => u.parent === p && (!S.static || S_(u.title).trim() || S_(u.body).trim())).map(u => subSec(d, u));
-const HIDEABLE = [['s1', 'Solution Design'], ['s2', 'Engagement Pillars'], ['sa', 'Assumptions'], ['so', 'Out of Scope'], ['cap', 'Capabilities in scope'], ['dm', 'Data model and dependencies'], ['int', 'Integration landscape'], ['flows', 'Data Flows'], ['flow', 'Process Flows'], ['dp', 'Key Design Points'], ['mock', 'Mock Ups']];
+const HIDEABLE = [['s1', 'Solution Design'], ['s2', 'Engagement Pillars'], ['sa', 'Assumptions'], ['so', 'Out of Scope'], ['cap', 'Capabilities in scope'], ['dm', 'Data model and dependencies'], ['int', 'Integration landscape'], ['flows', 'Data Flows'], ['flow', 'Process Flows'], ['dp', 'Key Design Points']];
 function topCluster(d, k) {
   const vis = visTop(d), i = vis.indexOf(k);
   return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(topOrder(d), vis, k, -1)) afterMove('d-' + k); }, onDown: () => { if (moveIn(topOrder(d), vis, k, 1)) afterMove('d-' + k); },
@@ -1976,10 +1976,8 @@ function buildDoc(d) {
       h('div', { class: 'd-grid3' }, s1.design_points.map((x, i) => h('div', { class: 'd-card' },
         h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(x, 'point', { single: true })), delBtn(() => { s1.design_points.splice(i, 1); onEdit(); rerender(); }, 'Remove design point')),
         h('div', { class: 'd-why' }, ed(x, 'rationale', { single: true }))))),
-      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point')))),
-      mock: (hid(d, 'mock') || (S.static && !mocks.length)) ? null : h('div', { id: 'd-sub-mock' }, h3row(d, 'mock', 'Mock Ups', 'd-mock'),
-        mocks.length ? h('div', { class: 'd-grid2' }, mocks.map((m, i) => mockCard(d, m, i, mocks))) : (S.static ? null : h('p', { class: 'd-why' }, 'No mock ups yet. Choose Add Mock Up to pick from suggestions based on your notes, or describe your own.')),
-        ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { addMockModal(mocks); } }, '+ Add Mock Up')))) };
+      ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))))
+    };
     secs.s1 = (h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Design', 's1', d),
       [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].some(x => !hid(d, x[0])) ? h('div', { class: 'd-grid3' }, [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].filter(x => !hid(d, x[0])).map(x => scard(d, x[0], x[1], s1, x[2]))) : null,
       ...subOrder(d).map(k => k[0] === 'u' ? (u => u ? subSec(d, u) : null)((d.subs || []).find(x => 'u' + x.id === k)) : SB[k])));
@@ -2198,8 +2196,7 @@ function sectionMd(d, key) {
     const MD = {
       flows: () => {if (V('flows') && s.data_flows.length) { L.push('', '### ' + T('flows', 'Data Flows')); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }},
       dp: () => {if (V('dp')) { L.push('', '### ' + T('dp', 'Key Design Points')); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`)); }},
-      flow: () => {(s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); ensureProc(p); p.steps.forEach((t, i) => L.push((i + 1) + '. **' + t.title + '**' + (t.description ? ': ' + t.description : ''))); });},
-      mock: () => {if (V('mock')) { L.push('', '### ' + T('mock', 'Mock Ups')); (s.mockups || []).length ? s.mockups.forEach(m => L.push(`- **${m.title}** — ${m.description}`)) : L.push('- None yet.'); L.push(''); }} };
+      flow: () => {(s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); ensureProc(p); p.steps.forEach((t, i) => L.push((i + 1) + '. **' + t.title + '**' + (t.description ? ': ' + t.description : ''))); });} };
     subOrder(d).forEach(k => { if (k[0] === 'u') { const u = (d.subs || []).find(x => 'u' + x.id === k); if (u && (S_(u.title).trim() || S_(u.body).trim())) L.push('', '### ' + u.title, u.body); } else if (V(k)) MD[k](); }); }
   if (key === 's2' && d.s2) { L.push('## ' + labTxt(d, 'h_s2', 'Engagement Pillars'), ''); d.s2.pillars.forEach(p => { L.push(`### ${p.n}. ${p.title}`, p.description, ''); p.tiles.forEach(t => L.push('- ' + t)); p.gaps.forEach(g => L.push('- ' + g)); L.push(''); }); }
   if (key === 'sa' && d.s3) { L.push('## ' + topLabel(d, 'sa')); d.s3.assumptions.forEach(c => { L.push('', '### ' + c.category); c.items.forEach(i => L.push('- ' + (i.proposed ? '[PROPOSED] ' : '') + i.text)); }); L.push(''); }
