@@ -46,6 +46,13 @@ main{min-width:0}
 .tab:hover{color:var(--navy)}
 .tab:focus-visible{outline:2px solid var(--soft)}
 .lk-on .gi button,.lk-on .rk button,.lk-on .gi .x{display:none!important}
+.est-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 18px;margin-top:6px}
+.est-h{margin:16px 0 4px;font-size:13px;font-weight:800;color:var(--slate);text-transform:uppercase;letter-spacing:.06em}
+.est-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 14px}
+.est-tile{background:var(--bg);border-radius:10px;padding:12px 14px}.est-tile .k{font-size:11.5px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}.est-tile .v{font-size:22px;font-weight:800;color:var(--navy)}.est-tile .s{font-size:12px;color:var(--slate)}
+.est-ul{margin:6px 0 0;padding-left:20px}.est-ul li{margin:3px 0}
+.est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
+.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1301,10 +1308,306 @@ function approveDraft(d) {
 function revertDraft(d) {
   askConfirm('Reverting returns this to a draft and locks the Staffing Estimator again. Nothing is deleted.', () => { delete d.approved; onEdit(); renderTop(); rerender(); toast('Reverted to draft'); }, 'Revert');
 }
+/* ============ staffing estimator ============ */
+const RC_SHEET = '1GmnGe14WYu3f8BI7bimru9Oy0j4-SVATPpvER8pzUZk';
+const DROLES = { 'Delivery Director': ['Delivery Director', 'US (Torrent)'], 'Consulting Manager': ['Consulting Manager', 'US (Torrent)'], 'Project Manager': ['Project Manager', 'US (Torrent)'],
+  'Business Analyst': ['Business Analyst', 'US (Torrent)'], 'Solution Architect': ['Solution Architect', 'US (Torrent)'], 'Technical Architect': ['Technical Architect', 'US (Torrent)'],
+  'Developer': ['Developer', 'US (Torrent)'], 'Integration Developer': ['Technical Developer', 'US (Torrent)'], 'QA / Tester': ['Developer', 'GUA (Torrent)'], 'DevOps Engineer': ['Developer', 'GUA (Torrent)'],
+  'Change Management Lead': ['Business Analyst', 'US (Torrent)'], 'Practice Lead': ['Practice Lead', 'US (Torrent)'] };
+const PH = [['mob', 'Mobilization', 0], ['dd', 'Discovery & Design', 0], ['sprints', 'Sprinting', 1], ['e2e', 'E2E Testing', 2], ['uat', 'User Acceptance Testing', 2], ['training', 'Training', 2], ['deploy', 'Deployment', 2], ['support', 'Support', 3]];
+const PGROUP = ['Discovery & Design', 'Sprinting', 'Readiness', 'Hypercare'];
+const PDEF = { mob: 1, dd: 4, e2e: 2, uat: 2, training: 1, deploy: 2, support: 2 };
+const ICATS = ['Configuration', 'Development', 'Integration', 'Data Migration', 'Testing', 'Training/Change', 'PM/Governance'];
+const BUILD_CATS = ['Configuration', 'Development', 'Integration', 'Data Migration'];
+const phIdx = k => PH.findIndex(p => p[0] === k);
+const usd = n => '$' + Math.round(n).toLocaleString('en-US');
+const fmtD = dt => dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const addWeeks = (iso, w) => { const [y, m, dd] = iso.split('-').map(Number); return new Date(y, m - 1, dd + 7 * w); };
+
+function estOf(d) {
+  if (!d.est) d.est = { inputs: { start: '', clouds: S.cur.impl || '', folder: '', target: '', budget: '', personas: '', markets: '', languages: '', migration: '', clientRoles: '' }, items: [], plan: null, rates: null, notes: null, gap: null, at: 0 };
+  return d.est;
+}
+const estSave = () => queueDraft();
+
+/* rate card, read live from the template through the viewer's Google Sheets connector */
+function estErrMsg(e) {
+  const c = e && e.code;
+  if (c === 'server_not_connected' || c === 'selection_required') return 'Add the Google Sheets connector in claude.ai under Settings, Connectors, then try again.';
+  if (c === 'needs_reauth') return 'Reconnect the Google Sheets connector in claude.ai under Settings, Connectors, then try again.';
+  if (c === 'approval_required' || c === 'not_in_manifest' || c === 'consent_required' || c === 'not_granted') return 'Allow the Google Sheets connector when claude.ai asks, then try again.';
+  return (e && e.message) || 'something went wrong';
+}
+async function loadRates() {
+  const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
+  const r = await mcp.callTool('Google Sheets', 'get_values', { spreadsheetId: RC_SHEET, range: "'Rate Card'!A1:C200" }, { cache: { staleTime: 0, gcTime: 60000, refresh: true } });
+  let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } }
+  if (!p) { try { p = JSON.parse(gText(r)); } catch (e) { p = null; } }
+  const vals = A_(p && (p.values || (p.content && p.content.values)));
+  const rows = vals.slice(1).map(x => ({ loc: S_(x[0]).trim(), role: S_(x[1]).trim(), rate: parseFloat(S_(x[2]).replace(/[$,\s]/g, '')) })).filter(x => x.loc && x.role && isFinite(x.rate));
+  if (!rows.length) throw new Error('The Rate Card tab came back empty. Check the template sheet.');
+  return rows;
+}
+
+/* deterministic model: phases, weekly hours, cost, checks */
+function estCalc(E) {
+  const plan = E.plan; if (!plan || !E.items.length) return null;
+  const rates = {}; A_(E.rates && E.rates.rows).forEach(r => { rates[r.loc + '|' + r.role] = r.rate; });
+  const buildHrs = E.items.filter(i => BUILD_CATS.includes(i.category)).reduce((a, i) => a + i.hours, 0);
+  const res = plan.resources.map(r => ({ ...r }));
+  const isTeam = r => r.delivery_role === 'Developer' || r.delivery_role === 'Integration Developer';
+  const fixedAlloc = r => r.delivery_role === 'Delivery Director' ? 5 : r.delivery_role === 'Consulting Manager' ? 10 : 0;
+  const allocAt = (r, k) => { const f = fixedAlloc(r); if (f) return f; return (r.ramp_at && r.start_alloc === 20 && phIdx(k) >= phIdx(r.ramp_at)) ? 40 : r.start_alloc; };
+  const alive = (r, k) => phIdx(k) <= phIdx(r.end_after);
+  const teamWk = res.filter(r => isTeam(r) && alive(r, 'sprints')).reduce((a, r) => a + allocAt(r, 'sprints'), 0);
+  const sprints = buildHrs > 0 && teamWk > 0 ? Math.ceil(buildHrs / (teamWk * 2)) : 0;
+  const dur = { ...PDEF, ...plan.phases }; let wk = 1; const phases = [];
+  PH.forEach(([k, name, g]) => { const w = k === 'sprints' ? sprints * 2 : dur[k]; phases.push({ key: k, name, group: g, weeks: w, start: wk, end: wk + w - 1 }); wk += w; });
+  const total = wk - 1; const pOf = k => phases.find(p => p.key === k);
+  const phaseOfWeek = w => phases.find(p => w >= p.start && w <= p.end);
+  res.forEach(r => {
+    const loc = DROLES[r.delivery_role]; r.rate_role = loc[0]; r.location = loc[1]; r.rate = rates[r.location + '|' + r.rate_role];
+    r.weekly = []; for (let w = 1; w <= total; w++) { const ph = phaseOfWeek(w); r.weekly.push(ph && ph.weeks && alive(r, ph.key) ? allocAt(r, ph.key) : 0); }
+    r.hours = r.weekly.reduce((a, x) => a + x, 0); r.cost = r.rate == null ? 0 : r.hours * r.rate;
+    r.rampWeek = r.ramp_at && r.start_alloc === 20 && !fixedAlloc(r) ? (pOf(r.ramp_at) || {}).start : null;
+    r.lastWeek = r.weekly.reduce((a, x, i) => x ? i + 1 : a, 0);
+  });
+  const grp = PGROUP.map((n, g) => { const ps = phases.filter(p => p.group === g); const wks = ps.reduce((a, p) => a + p.weeks, 0);
+    const first = ps.find(p => p.weeks), last = [...ps].reverse().find(p => p.weeks); let hours = 0, cost = 0;
+    res.forEach(r => ps.forEach(p => { for (let w = p.start; w <= p.end; w++) { hours += r.weekly[w - 1]; cost += r.weekly[w - 1] * (r.rate || 0); } }));
+    return { name: n, weeks: wks, start: first ? first.start : 0, end: last ? last.end : 0, hours, cost }; });
+  const hours = res.reduce((a, r) => a + r.hours, 0), cost = res.reduce((a, r) => a + r.cost, 0);
+  const itemHrs = E.items.reduce((a, i) => a + i.hours, 0);
+  const T = { hours, cost, blended: hours ? cost / hours : 0, weeks: total, team: res.length, sprints, teamWk, buildHrs, itemHrs };
+  /* checks (guidelines section 8) */
+  const C = []; const add = (ok, text) => C.push({ ok, text }); const V = [];
+  const byRole = k => res.filter(r => r.delivery_role === k);
+  const badAlloc = res.filter(r => { const f = fixedAlloc(r); if (f) return false; const vals = new Set(r.weekly.filter(x => x)); return [...vals].some(x => x !== 20 && x !== 40); });
+  const stepdown = res.filter(r => { const nz = r.weekly.filter(x => x); return nz.some((x, i) => i && x < nz[i - 1]) || r.weekly.slice(0, r.lastWeek).some(x => !x); });
+  add(!badAlloc.length && !stepdown.length, badAlloc.length || stepdown.length ? 'Allocation problems: ' + [...badAlloc, ...stepdown].map(r => r.delivery_role).join(', ') : 'Every allocation is 20 or 40 (Delivery Director 5, Consulting Manager 10) with no step-downs.');
+  const noRate = res.filter(r => r.rate == null); add(!noRate.length, noRate.length ? 'Not on the Rate Card: ' + noRate.map(r => r.delivery_role + ' / ' + r.location).join(', ') : 'Every Role and Location pair exists on the Rate Card and uses its rate.');
+  const REQ = ['Delivery Director', 'Consulting Manager', 'Project Manager', 'Business Analyst', 'Solution Architect', 'Developer', 'QA / Tester']; const miss = REQ.filter(k => !byRole(k).length);
+  const dr = (E.notes && E.notes.drivers) || {}; const trig = [];
+  if (dr.integrations > 0) { if (!byRole('Technical Architect').length) trig.push('Technical Architect'); if (!byRole('Integration Developer').length) trig.push('Integration Developer'); }
+  if (dr.migration && !res.some(r => r.delivery_role === 'Developer' && /migrat/i.test(r.workstream))) trig.push('Data Migration Developer');
+  if (dr.multi_org_cicd && !byRole('DevOps Engineer').length) trig.push('DevOps Engineer');
+  add(!miss.length && !trig.length, miss.length || trig.length ? 'Roles missing: ' + [...miss, ...trig].join(', ') : 'Required roles are present, including roles triggered by the scope.');
+  if ((dr.markets > 1 || dr.personas > 3 || dr.adoption_risk === 'high') && !byRole('Change Management Lead').length) add(false, 'Multiple markets, many personas or high adoption risk, but no Change Management Lead is staffed. Confirm this is intended.');
+  const core = ['Delivery Director', 'Consulting Manager', 'Project Manager', 'Business Analyst', 'Solution Architect', 'QA / Tester']; const early = res.filter(r => core.includes(r.delivery_role) && r.lastWeek < total);
+  add(!early.length, early.length ? 'Core team rolls off before Hypercare ends: ' + early.map(r => r.delivery_role).join(', ') : 'The core team stays through Hypercare.');
+  const devs = res.filter(isTeam); const e2eEnd = (pOf('e2e') || {}).end || total;
+  const wsDev = {}; devs.forEach(r => { (wsDev[r.workstream] = wsDev[r.workstream] || []).push(r); });
+  const devBad = Object.entries(wsDev).filter(([w, a]) => a.filter(r => r.lastWeek > e2eEnd).length > 1).map(([w]) => w);
+  add(!devBad.length, devBad.length ? 'Developer roll-off rule not met in: ' + devBad.join(', ') + '. Keep one developer per workstream after SIT and roll the rest off.' : 'Extra developers roll off at the end of SIT; one per workstream stays through Hypercare.');
+  const nWs = new Set(res.filter(r => isTeam(r) || r.delivery_role === 'Business Analyst').map(r => r.workstream)).size, nDev = devs.length, pm = byRole('Project Manager')[0];
+  const pmWant = (nWs >= 2 || nDev > 4) ? 40 : 20; const pmHas = pm ? Math.max(...pm.weekly) : 0;
+  add(!pm || pmHas >= pmWant, pm ? (pmHas >= pmWant ? 'Project Manager allocation matches the ratio (' + pmWant + ' hrs/wk needed).' : 'Project Manager needs ' + pmWant + ' hrs/wk for ' + nDev + ' developers across ' + nWs + ' workstream(s).') : 'No Project Manager.');
+  const qa = byRole('QA / Tester').length; add(qa >= Math.max(1, Math.ceil(nDev / 3)), 'QA coverage: ' + qa + ' tester(s) for ' + nDev + ' developer(s) (guideline 1 per 2 to 3).');
+  add(true, 'Week columns run consecutively from the start date (Week 1 to Week ' + total + '); phase labels match the plan.');
+  const diff = hours - itemHrs, pct = itemHrs ? diff / itemHrs : 0;
+  V.push('Work items total ' + itemHrs.toLocaleString() + ' hrs; staffed hours total ' + hours.toLocaleString() + ' hrs (' + (diff >= 0 ? '+' : '') + diff.toLocaleString() + ', ' + (pct * 100).toFixed(0) + '%).');
+  const sprintStaffed = res.filter(isTeam).reduce((a, r) => { const p = pOf('sprints'); let s = 0; for (let w = p.start; w <= p.end; w++) s += r.weekly[w - 1] || 0; return a + s; }, 0);
+  V.push('Build work items total ' + buildHrs.toLocaleString() + ' hrs; the sprinting developers are staffed for ' + sprintStaffed.toLocaleString() + ' hrs over ' + sprints + ' sprint(s) (' + sprints * 2 + ' weeks).');
+  add(Math.abs(pct) <= 0.15, Math.abs(pct) <= 0.15 ? 'Work-item hours are within 15% of staffed hours.' : 'Work-item hours and staffed hours differ by more than 15%; see variances.');
+  const nT = A_(E.notes && E.notes.tbds).length, nA = A_(E.notes && E.notes.assumptions).length; add(true, nT + ' TBD(s) and ' + nA + ' assumption(s) are listed below.');
+  const nd = S.files.filter(f => f.include && f.text).length; add(true, nd ? nd + ' supporting document(s) were read; possible scope gaps and source conflicts are listed below.' : 'No supporting documents were provided; sizing rests on the Solution Design alone.');
+  /* target date / budget */
+  const gaps = []; const I = E.inputs;
+  if (I.start) { const go = addWeeks(I.start, (pOf('deploy') || {}).end || total); T.goLive = go;
+    if (I.target) { const [y, m, dd] = I.target.split('-').map(Number); const tg = new Date(y, m - 1, dd); const wks = Math.ceil((go - tg) / (7 * 864e5)); if (wks > 0) gaps.push('Go-live lands ' + wks + ' week' + (wks > 1 ? 's' : '') + ' after the ' + fmtD(tg) + ' target (plan: ' + fmtD(go) + ').'); T.targetMiss = wks > 0 ? wks : 0; } }
+  const bud = parseFloat(S_(I.budget).replace(/[$,\s]/g, '')); if (bud > 0 && cost > bud) { gaps.push('Estimated cost ' + usd(cost) + ' is ' + usd(cost - bud) + ' over the ' + usd(bud) + ' budget cap.'); T.budgetMiss = cost - bud; }
+  return { phases, res, grp, T, checks: C, variances: V, gaps };
+}
+
+/* prompts */
+function designText(d) {
+  const s1 = d.s1 || {}, s2 = d.s2 || {}, s3 = d.s3 || {}; const L = ['EXECUTIVE SUMMARY\n' + S_(s1.summary), 'CAPABILITIES IN SCOPE\n' + S_(s1.capabilities), 'DATA MODEL\n' + S_(s1.data_model), 'INTEGRATIONS\n' + S_(s1.integrations)];
+  if (A_(s1.data_flows).length) L.push('DATA FLOWS\n' + s1.data_flows.map(f => `- ${f.from} -> ${f.to}: ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`).join('\n'));
+  if (A_(s1.design_points).length) L.push('KEY DESIGN POINTS\n' + s1.design_points.map(x => `- ${x.point}: ${x.rationale}`).join('\n'));
+  A_(s1.processes).forEach(p => L.push('PROCESS: ' + p.title + '\n' + S_(p.description) + '\n' + A_(p.steps).map((t, i) => (i + 1) + '. ' + t.title + (t.description ? ': ' + t.description : '')).join('\n')));
+  A_(d.subs).forEach(u => L.push(S_(u.title).toUpperCase() + '\n' + S_(u.body)));
+  A_(d.custom).forEach(c => L.push(S_(c.title).toUpperCase() + '\n' + S_(c.body)));
+  if (A_(s2.pillars).length) L.push('ENGAGEMENT PILLARS\n' + s2.pillars.map(p => `${p.n}. ${p.title}: ${p.description} [${A_(p.tiles).join('; ')}]`).join('\n'));
+  if (A_(s3.assumptions).length) L.push('ASSUMPTIONS\n' + s3.assumptions.map(c => c.category + ': ' + A_(c.items).map(i => i.text).join(' | ')).join('\n'));
+  if (A_(s3.out_of_scope).length) L.push('OUT OF SCOPE\n' + s3.out_of_scope.map(i => '- ' + i.text).join('\n'));
+  return L.join('\n\n').replace(/\[GAP:[^\]]*\]/g, '[open question]');
+}
+function inputsText(I) { return ['Project start date: ' + I.start, 'Products/clouds in scope: ' + I.clouds, 'Target go-live: ' + (I.target || 'not given'), 'Budget cap: ' + (I.budget || 'not given'), 'Personas: ' + (I.personas || 'not given'), 'Countries/markets: ' + (I.markets || 'not given'), 'Languages: ' + (I.languages || 'not given'),
+  'Data migration sources and volumes: ' + (I.migration || 'not given'), 'Client-side roles available: ' + (I.clientRoles || 'not given')].join('\n'); }
+const EST_RULES = `You scope and size client projects for Torrent Consulting, a Salesforce consultancy. The approved Solution Design defines scope; supporting documents only inform how complex the work is. Never invent rates, client facts, volumes or dates: anything you cannot confirm is a TBD. Add no contingency.`;
+function promptItems(d, E, src) {
+  return `${EST_RULES}
+
+TASK: Break the approved Solution Design into work items and size each one, bottom-up.
+- Categories (use exactly): ${ICATS.join(', ')}.
+- Size each item with your judgment, grounded in current Salesforce platform knowledge. Decide whether the capability is out-of-the-box, configuration or custom build (Apex/LWC/Flow), use the standard data model (for Life Sciences Cloud, the post-2024 standard objects) instead of assuming custom objects, and watch for platform limits, licensing or add-on dependencies and known implementation pitfalls.
+- For every item give: category, title, size (S, M or L), hours (whole number), and a one-line reason (e.g. "OOTB Visit object, config only" or "custom LWC; no standard component for X"). Cite the source document name in the reason when a document drove the sizing. Split anything too big to size confidently.
+- Use complexity drivers from the supporting documents (data volumes, number of integrations and systems, personas, markets, languages, compliance).
+- If a supporting document mentions something the Solution Design does not (an extra integration, another market), do NOT add it to the items: list it in scope_gaps. When sources disagree, list it in conflicts with the source you followed.
+- Anything you cannot confirm is a TBD; list the assumptions you made where optional inputs were not given.
+
+PROJECT INPUTS
+${inputsText(E.inputs)}
+
+APPROVED SOLUTION DESIGN (customer: ${d.customer}; implementation: ${d.impl})
+${designText(d)}
+
+SUPPORTING MATERIAL
+${src.text}
+
+Return ONLY JSON:
+{"items":[{"category":"","title":"","size":"S|M|L","hours":0,"reason":""}],
+ "drivers":{"integrations":0,"personas":null,"markets":null,"languages":null,"migration":false,"multi_org_cicd":false,"adoption_risk":"low|medium|high","notes":""},
+ "assumptions":[""],"tbds":[""],"scope_gaps":[{"item":"","source":""}],"conflicts":[{"topic":"","followed":"","other":""}]}`;
+}
+function promptPlan(d, E) {
+  const by = {}; E.items.forEach(i => { by[i.category] = (by[i.category] || 0) + i.hours; });
+  const DR = E.notes.drivers || {};
+  return `${EST_RULES}
+
+TASK: Turn the sized work items into a staffing plan. Use only these delivery roles: Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, Technical Architect, Developer, Integration Developer, QA / Tester, DevOps Engineer, Change Management Lead (Practice Lead only if the user asks).
+
+PHASES (keys): mob (Mobilization, default 1 wk), dd (Discovery & Design, default 4), sprints (2-week sprints; the app computes the count as build hours / (sprinting developers' weekly hours x 2), rounded up), e2e (E2E Testing, default 2), uat (default 2), training (default 1), deploy (Deployment, default 2), support (Hypercare, default 2).
+Scale durations up, and say why, for multiple countries/markets, multiple personas, several integrations or a large data migration. UAT in particular should grow with personas and markets. Every week is a working week.
+
+ALLOCATION RULES
+- Staff everyone at 20 or 40 hrs/wk (start_alloc). Delivery Director (5) and Consulting Manager (10) are fixed by the app; still list them with start_alloc 20.
+- No step-down: once ramped up a resource stays at that level to the end of their engagement. Everyone starts in Week 1. You may ramp a resource from 20 to 40 at the start of a later phase with ramp_at (a phase key), or null. Start at 40 only if that role's Discovery & Design hours justify it, with a one-line start_reason; otherwise start at 20.
+- Roll-off is allowed via end_after (the last phase they work in). The core team (Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, QA / Tester) stays through "support". At the end of e2e additional developers roll off; keep 1 developer per workstream through support.
+- Every project includes: Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, Developer, QA / Tester.
+- Add: Technical Architect + Integration Developer for any integration; a Data Migration workstream with one Developer if migration is in scope; Change Management Lead for multiple markets, many personas or high adoption risk; DevOps Engineer for complex release management (multiple orgs/sandboxes, CI/CD); extra Developers when build hours exceed one developer's capacity in the planned sprints.
+- Ratios: Project Manager 20 hrs/wk for one build workstream with up to 4 developers, 40 for 2+ workstreams or more than 4 developers. QA / Tester: 1 per 2 to 3 developers (configuration + integration combined), at least 1. Business Analyst: 1 per functional workstream, one more when a workstream has more than about 3 developers.
+- Choose the number of developers and their allocation so the sprint count comes out reasonable for the build hours; explain your reasoning in notes.
+- Workstream names are free text (e.g. Cross-Workstream, Configuration, Integration, Data Migration, QA and Testing).
+
+PROJECT INPUTS
+${inputsText(E.inputs)}
+
+WORK ITEM HOURS BY CATEGORY
+${ICATS.map(c => c + ': ' + (by[c] || 0)).join('\n')}
+Build hours (Configuration + Development + Integration + Data Migration): ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0)}
+
+COMPLEXITY DRIVERS FOUND: ${JSON.stringify(DR)}
+
+Return ONLY JSON:
+{"phases":{"mob":1,"dd":4,"e2e":2,"uat":2,"training":1,"deploy":2,"support":2},
+ "phase_reasons":[""],
+ "resources":[{"delivery_role":"","workstream":"","start_alloc":20,"start_reason":"","ramp_at":null,"ramp_reason":"","end_after":"support"}],
+ "notes":[""]}`;
+}
+function promptGap(d, E, M) {
+  return `${EST_RULES}
+
+The bottom-up plan misses the client's target. Do NOT change the plan. Describe options for closing the gap, each with its cost and timeline impact in plain numbers derived from the plan below: (1) add resources to compress the timeline, (2) defer scope (name specific work items), (3) move the date or budget. Use only the Rate Card rates shown.
+
+PLAN: ${M.T.weeks} weeks, ${M.T.hours} hours, ${usd(M.T.cost)}, blended ${usd(M.T.blended)}/hr, ${M.T.sprints} sprints.
+GAPS: ${M.gaps.join(' ')}
+RATES: ${A_(E.rates && E.rates.rows).map(r => r.loc + ' ' + r.role + ' $' + r.rate).join('; ')}
+RESOURCES: ${M.res.map(r => r.delivery_role + ' (' + r.workstream + ') ' + r.weekly.filter(x => x).length + ' wks').join('; ')}
+WORK ITEMS: ${E.items.map(i => i.category + ' | ' + i.title + ' | ' + i.hours + 'h').join('\n')}
+
+Return ONLY JSON: {"options":[{"name":"","what_changes":"","cost_impact":"","timeline_impact":""}]}`;
+}
+const nInt = x => { const n = Math.round(Number(x)); return isFinite(n) && n > 0 ? n : 0; };
+function normItems(o) {
+  const items = A_(o.items).map(i => ({ id: uid(), category: ICATS.find(c => c.toLowerCase() === S_(i.category).toLowerCase()) || 'Configuration', title: S_(i.title).trim(), size: ['S', 'M', 'L'].includes(S_(i.size).toUpperCase()) ? S_(i.size).toUpperCase() : 'M', hours: nInt(i.hours), reason: S_(i.reason).trim() })).filter(i => i.title && i.hours);
+  const dr = o.drivers || {};
+  return { items, notes: { assumptions: A_(o.assumptions).map(S_).filter(Boolean), tbds: A_(o.tbds).map(S_).filter(Boolean),
+    scope_gaps: A_(o.scope_gaps).map(g => ({ item: S_(g.item), source: S_(g.source) })).filter(g => g.item), conflicts: A_(o.conflicts).map(c => ({ topic: S_(c.topic), followed: S_(c.followed), other: S_(c.other) })).filter(c => c.topic),
+    drivers: { integrations: nInt(dr.integrations), personas: dr.personas == null ? null : nInt(dr.personas), markets: dr.markets == null ? null : nInt(dr.markets), languages: dr.languages == null ? null : nInt(dr.languages), migration: !!dr.migration, multi_org_cicd: !!dr.multi_org_cicd, adoption_risk: S_(dr.adoption_risk) || 'low', notes: S_(dr.notes) } } };
+}
+function normPlan(o) {
+  const phases = {}; Object.keys(PDEF).forEach(k => { const n = Math.round(Number(o.phases && o.phases[k])); phases[k] = isFinite(n) && n >= 1 && n <= 26 ? n : PDEF[k]; });
+  const keys = PH.map(p => p[0]); const roles = Object.keys(DROLES); const resources = [];
+  A_(o.resources).forEach(r => { const role = roles.find(x => x.toLowerCase() === S_(r.delivery_role).toLowerCase()); if (!role) return;
+    const sa = Number(r.start_alloc) === 40 ? 40 : 20; const ra = keys.includes(S_(r.ramp_at)) && S_(r.ramp_at) !== 'mob' ? S_(r.ramp_at) : null; const ea = keys.includes(S_(r.end_after)) ? S_(r.end_after) : 'support';
+    resources.push({ id: uid(), delivery_role: role, workstream: S_(r.workstream).trim() || 'Cross-Workstream', start_alloc: sa, start_reason: S_(r.start_reason).trim(), ramp_at: sa === 20 ? ra : null, ramp_reason: S_(r.ramp_reason).trim(), end_after: phIdx(ea) < 1 ? 'support' : ea }); });
+  return { phases, phase_reasons: A_(o.phase_reasons).map(S_).filter(Boolean), resources, notes: A_(o.notes).map(S_).filter(Boolean) };
+}
+function estMissing(E) { const I = E.inputs, m = []; if (!I.start) m.push('start'); if (!S_(I.clouds).trim()) m.push('clouds'); return m; }
+async function runEstimate(d) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
+  const miss = estMissing(E); if (miss.length) { st.miss = miss; st.err = ''; renderPage(); toast('Add the missing inputs first'); return; }
+  st.miss = []; st.busy = true; st.err = ''; const step = t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; };
+  renderPage();
+  try {
+    step('Reading the Rate Card from the template…'); const rows = await loadRates();
+    step('Sizing work items from the design and project documents…'); const src = buildSources(); const a = normItems(await askJsonOnce(promptItems(d, E, src)));
+    if (!a.items.length) throw new Error('No work items came back. Try again.');
+    E.items = a.items; E.notes = a.notes; E.rates = { rows, at: Date.now() }; E.gap = null;
+    step('Building the staffing plan…'); E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); if (!E.plan.resources.length) throw new Error('No staffing plan came back. Try again.');
+    let M = estCalc(E);
+    if (M && M.gaps.length) { step('Working out options to close the gap…'); try { const g = await askJsonOnce(promptGap(d, E, M)); E.gap = A_(g.options).map(x => ({ name: S_(x.name), what_changes: S_(x.what_changes), cost_impact: S_(x.cost_impact), timeline_impact: S_(x.timeline_impact) })).filter(x => x.name); } catch (e) { E.gap = null; } }
+    E.at = Date.now(); estSave(); toast('Estimate ready');
+  } catch (e) { st.err = estErrMsg(e); }
+  finally { st.busy = false; renderPage(); }
+}
+async function replanStaffing(d) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy || !E.items.length) return; st.busy = true; st.err = ''; st.step = 'Rebuilding the staffing plan from the current work items…'; renderPage();
+  try { E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); E.gap = null; E.at = Date.now(); estSave(); toast('Staffing plan rebuilt'); } catch (e) { st.err = estErrMsg(e); } finally { st.busy = false; renderPage(); }
+}
+function estSummaryRefresh() { const w = $('#est-live'); if (w && S.draft && S.draft.est) w.replaceChildren(...estResults(S.draft, S.draft.est, true)); }
+function estField(E, k, label, o = {}) {
+  const miss = (S.est && S.est.miss || []).includes(k);
+  const inp = o.area ? h('textarea', { rows: 2, id: 'e-' + k, placeholder: o.ph || '' }) : h('input', { type: o.type || 'text', id: 'e-' + k, placeholder: o.ph || '' });
+  inp.value = E.inputs[k] || ''; inp.addEventListener('input', () => { E.inputs[k] = inp.value; if (miss) { const w = $('#ew-' + k); w && w.classList.remove('field-err'); } estSave(); });
+  return h('div', { id: 'ew-' + k, class: miss ? 'field-err' : '' }, h('label', { class: 'l', for: 'e-' + k }, label), inp, o.hint ? h('div', { class: 'small muted' }, o.hint) : null, miss ? h('div', { class: 'err-msg' }, o.req || 'Required before estimating.') : null);
+}
+function est2(...a) { return h('div', { class: 'est-grid' }, ...a); }
+function estResults(d, E, live) {
+  const M = estCalc(E); if (!M) return [];
+  const T = M.T, out = [];
+  const tile = (k, v, s) => h('div', { class: 'est-tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), s ? h('div', { class: 's' }, s) : null);
+  const stamp = new Date(E.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  out.push(cc('est-sum', 'Estimate Summary', h('p', { class: 'hint' }, 'Time and materials at list Rate Card rates, no contingency. Built ' + stamp + (E.rates ? ' with the Rate Card read from the template at that time.' : '.')),
+    h('div', { class: 'est-tiles' }, tile('Total Hours', T.hours.toLocaleString()), tile('Total Cost', usd(T.cost)), tile('Blended Rate', usd(T.blended) + '/hr', 'total cost ÷ total hours'), tile('Duration', T.weeks + ' weeks', T.sprints + ' sprint' + (T.sprints === 1 ? '' : 's') + (T.goLive ? ' · go-live ' + fmtD(T.goLive) : '')), tile('Team Size', String(T.team))),
+    h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Phase', 'Weeks', 'Dates', 'Hours', 'Cost'].map(x => h('th', {}, x)))),
+      h('tbody', {}, M.grp.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, g.weeks ? g.weeks + ' (' + g.start + (g.end > g.start ? ' to ' + g.end : '') + ')' : '0'), h('td', {}, g.weeks && E.inputs.start ? fmtD(addWeeks(E.inputs.start, g.start - 1)) + ' to ' + fmtD(addWeeks(E.inputs.start, g.end - 1)) : ''), h('td', {}, g.hours.toLocaleString()), h('td', {}, usd(g.cost)))),
+        h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, String(T.weeks)), h('td', {}), h('td', {}, h('b', {}, T.hours.toLocaleString())), h('td', {}, h('b', {}, usd(T.cost))))))),
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Sprint count: ' + T.buildHrs.toLocaleString() + ' build hours ÷ (' + T.teamWk + ' sprinting developer hrs/wk × 2) = ' + T.sprints + ' two-week sprint' + (T.sprints === 1 ? '' : 's') + '. Sprinting developers are Developers and Integration Developers.'),
+    A_(E.plan.phase_reasons).length ? h('ul', { class: 'est-ul' }, E.plan.phase_reasons.map(x => h('li', {}, x))) : null));
+  if (M.gaps.length) out.push(h('div', { class: 'card est-gap' }, h('h2', {}, 'Target Gap'), h('p', { class: 'hint' }, 'The plan above is the bottom-up estimate. It has not been changed to fit your target. Pick an option and tell me, and I will rebuild it.'),
+    h('ul', { class: 'est-ul' }, M.gaps.map(x => h('li', {}, x))),
+    A_(E.gap).length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Option', 'What changes', 'Cost impact', 'Timeline impact'].map(x => h('th', {}, x)))), h('tbody', {}, E.gap.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, g.what_changes), h('td', {}, g.cost_impact), h('td', {}, g.timeline_impact)))))) : h('p', { class: 'small muted' }, 'Options could not be generated. Use Estimate Again to retry.')));
+  const rws = M.res.map(r => { const al = r.delivery_role === 'Delivery Director' ? '5' : r.delivery_role === 'Consulting Manager' ? '10' : r.start_alloc + (r.rampWeek ? ' → 40 (wk ' + r.rampWeek + ')' : '');
+    return h('tr', {}, h('td', {}, r.workstream), h('td', {}, r.rate_role), h('td', {}, r.delivery_role !== r.rate_role ? r.delivery_role : ''), h('td', {}, r.location), h('td', {}, r.rate == null ? h('span', { class: 'bad' }, 'Not found') : usd(r.rate)), h('td', {}, al), h('td', {}, 'Wk 1 to ' + r.lastWeek), h('td', {}, r.hours.toLocaleString()), h('td', {}, usd(r.cost)),
+      h('td', { class: 'small' }, [r.start_alloc === 40 && r.start_reason, r.ramp_at && r.ramp_reason].filter(Boolean).join(' ') || '')); });
+  out.push(cc('est-plan', 'Staffing Plan', h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Workstream', 'Role', 'Detail', 'Location', 'Rate', 'Hrs/Wk', 'Engaged', 'Hours', 'Cost', 'Why'].map(x => h('th', {}, x)))), h('tbody', {}, rws))),
+    A_(E.plan.notes).length ? h('ul', { class: 'est-ul' }, E.plan.notes.map(x => h('li', {}, x))) : null,
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => replanStaffing(d) }, 'Rebuild Staffing From Work Items'))));
+  out.push(cc('est-time', 'Timeline', h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Phase', 'Group', 'Weeks', 'Starts'].map(x => h('th', {}, x)))),
+    h('tbody', {}, M.phases.filter(p => p.weeks).map(p => h('tr', {}, h('td', {}, p.key === 'sprints' ? 'Sprints 1 to ' + T.sprints : p.name), h('td', {}, PGROUP[p.group]), h('td', {}, p.weeks > 1 ? 'Week ' + p.start + ' to ' + p.end : 'Week ' + p.start), h('td', {}, E.inputs.start ? fmtD(addWeeks(E.inputs.start, p.start - 1)) : ''))))))));
+  const catT = {}; E.items.forEach(i => { catT[i.category] = (catT[i.category] || 0) + i.hours; });
+  out.push(cc('est-items', 'Work-Item Breakdown (' + E.items.length + ')', h('p', { class: 'hint' }, 'Sizes and hours are Claude\'s judgment from the Solution Design and project documents, using its Salesforce platform knowledge. Live Salesforce documentation lookups are not available in this view, so check the out-of-the-box versus custom calls. Edit hours, then Rebuild Staffing From Work Items.'),
+    h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Category', 'Work item', 'Size', 'Hours', 'Reason', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, ICATS.flatMap(c => E.items.filter(i => i.category === c)).map(i => h('tr', {}, h('td', {}, i.category), h('td', {}, i.title), h('td', {}, i.size),
+        h('td', {}, (() => { const n = h('input', { type: 'number', min: '0', step: '1', class: 'est-hrs', value: String(i.hours), 'aria-label': 'Hours for ' + i.title }); n.addEventListener('change', () => { i.hours = nInt(n.value); estSave(); estSummaryRefresh(); }); return n; })()),
+        h('td', { class: 'small' }, i.reason), h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove work item', onclick: () => { E.items.splice(E.items.indexOf(i), 1); estSave(); renderPage(); } }, '×'))))))),
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, ICATS.filter(c => catT[c]).map(c => c + ' ' + catT[c].toLocaleString()).join(' · ') + ' · Total ' + T.itemHrs.toLocaleString() + ' hrs')));
+  const N = E.notes || {}; const lst = (t, a, f) => a.length ? [h('h4', { class: 'est-h' }, t), h('ul', { class: 'est-ul' }, a.map(f))] : [];
+  out.push(cc('est-notes', 'Assumptions, TBDs and Variances', h('p', { class: 'hint' }, 'For you to resolve. These are not written to the sheet.'),
+    ...lst('TBDs', A_(N.tbds), x => h('li', {}, x)), ...lst('Assumptions', A_(N.assumptions), x => h('li', {}, x)),
+    ...lst('Possible scope gaps (not added to the estimate)', A_(N.scope_gaps), g => h('li', {}, g.item + (g.source ? ' (' + g.source + ')' : ''))),
+    ...lst('Source conflicts', A_(N.conflicts), c => h('li', {}, c.topic + '. Followed: ' + c.followed + (c.other ? '. Other source: ' + c.other : ''))),
+    ...lst('Variances', M.variances, x => h('li', {}, x))));
+  out.push(cc('est-chk', 'Checks Before Delivering', h('ul', { class: 'est-chk' }, M.checks.map(c => h('li', { class: c.ok ? 'ok' : 'warn' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '!'), ' ', c.text)))));
+  return out;
+}
 function staffingView() {
-  const d = S.draft; const when = new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
-  return h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Staffing Estimator'), h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '.'),
-    h('p', {}, 'The estimator will be built here next.')));
+  const d = S.draft; const E = estOf(d); const st = S.est || (S.est = {});
+  const when = new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+  const busy = !!st.busy;
+  const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '. Required inputs are marked; nothing is guessed if they are missing.'),
+    est2(estField(E, 'start', 'Project start date (required)', { type: 'date' }), estField(E, 'clouds', 'Products / clouds in scope (required)', { area: true, ph: 'e.g. Life Sciences Cloud, Data Cloud, MuleSoft' }),
+      estField(E, 'folder', 'Google Drive folder for the estimate', { hint: 'Used when the Google Sheet export is added. Not needed for the in-app estimate.', ph: 'Folder link or name' })),
+    h('h4', { class: 'est-h' }, 'Optional'),
+    est2(estField(E, 'target', 'Target go-live', { type: 'date' }), estField(E, 'budget', 'Budget cap (USD)', { ph: 'e.g. 1,500,000' }), estField(E, 'personas', 'User personas', { ph: 'Number or list' }),
+      estField(E, 'markets', 'Countries / markets', { ph: 'e.g. US, DE, JP' }), estField(E, 'languages', 'Languages'), estField(E, 'migration', 'Data migration sources and approximate volumes', { area: true }), estField(E, 'clientRoles', 'Client-side roles available', { area: true, ph: 'Product Owner, testers, trainers' })),
+    h('div', { class: 'row', style: 'margin-top:14px;gap:10px;align-items:center' }, h('button', { class: 'btn primary', disabled: busy, onclick: () => runEstimate(d) }, busy ? 'Working' : (E.plan ? 'Estimate Again' : 'Generate Estimate')),
+      busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
+      E.plan && !busy ? h('span', { class: 'small muted' }, 'Estimate Again re-sizes the work items and replaces the plan.') : null),
+    st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err) : null);
+  return h('div', {}, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and clouds, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
 }
 function actionMenu(busy, d) {
   const root = h('div', { class: 'mn' }); let open = false;
