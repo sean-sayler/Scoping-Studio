@@ -52,7 +52,7 @@ main{min-width:0}
 .est-tile{background:var(--bg);border-radius:10px;padding:12px 14px}.est-tile .k{font-size:11.5px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}.est-tile .v{font-size:22px;font-weight:800;color:var(--navy)}.est-tile .s{font-size:12px;color:var(--slate)}
 .est-ul{margin:6px 0 0;padding-left:20px}.est-ul li{margin:3px 0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
-.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.req{color:var(--orange);font-weight:800}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
+.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate)}.req{color:var(--orange);font-weight:800}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1553,6 +1553,19 @@ function estField(E, k, label, o = {}) {
   inp.value = E.inputs[k] || ''; inp.addEventListener('input', () => { E.inputs[k] = inp.value; if (miss) { const w = $('#ew-' + k); w && w.classList.remove('field-err'); } estSave(); });
   return h('div', { id: 'ew-' + k, class: miss ? 'field-err' : '' }, h('label', { class: 'l', for: 'e-' + k }, ...(label.endsWith(' *') ? [label.slice(0, -2) + ' ', h('span', { class: 'req', 'aria-label': 'required' }, '*')] : [label])), inp, o.hint ? h('div', { class: 'small muted' }, o.hint) : null, miss ? h('div', { class: 'err-msg' }, o.req || 'Required before estimating.') : null);
 }
+function estFolder(E) {
+  const wrap = h('div', { id: 'ew-folder' }); const url = v => { const t = S_(v).trim(); try { const u = new URL(t); return u.protocol === 'https:' ? u.href : ''; } catch (e) { return ''; } };
+  const draw = (editing) => {
+    const link = url(E.inputs.folder); const kids = [h('label', { class: 'l', for: 'e-folder' }, 'Google Drive folder for the estimate')];
+    if (link && !editing) kids.push(h('div', { class: 'est-link' }, h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Open Drive folder ↗'), h('button', { class: 'btn sm', onclick: () => draw(true) }, 'Change'), h('button', { class: 'btn sm', onclick: () => { E.inputs.folder = ''; estSave(); draw(true); } }, 'Clear')));
+    else { const inp = h('input', { type: 'text', id: 'e-folder', placeholder: 'Paste the folder link' }); inp.value = E.inputs.folder || '';
+      const commit = () => { const v = inp.value.trim(); if (v === (E.inputs.folder || '')) { if (url(v)) draw(false); return; } E.inputs.folder = v; estSave(); if (url(v)) draw(false); else { const m = $('#e-folder-msg'); if (m) m.textContent = v ? 'Paste a full https link to the folder.' : ''; } };
+      inp.addEventListener('blur', commit); inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+      kids.push(inp, h('div', { class: 'err-msg', id: 'e-folder-msg' }), h('div', { class: 'small muted' }, 'Used when the Google Sheet export is added. Not needed for the in-app estimate.')); if (editing) setTimeout(() => inp.focus(), 0); }
+    wrap.replaceChildren(...kids);
+  };
+  draw(false); return wrap;
+}
 function est2(...a) { return h('div', { class: 'grid2' }, ...a); }
 function estResults(d, E, live) {
   const M = estCalc(E); if (!M) return [];
@@ -1599,7 +1612,7 @@ function staffingView() {
   const busy = !!st.busy;
   const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '. * marks a required input; nothing is guessed if it is missing.'),
     est2(estField(E, 'start', 'Project start date *', { type: 'date' }),
-      estField(E, 'folder', 'Google Drive folder for the estimate', { hint: 'Used when the Google Sheet export is added. Not needed for the in-app estimate.', ph: 'Folder link or name' })),
+      estFolder(E)),
     h('div', { class: 'row', style: 'margin-top:14px;gap:10px;align-items:center' }, h('button', { class: 'btn primary', disabled: busy, onclick: () => runEstimate(d) }, busy ? 'Working' : (E.plan ? 'Estimate Again' : 'Generate Estimate')),
       busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
       E.plan && !busy ? h('span', { class: 'small muted' }, 'Estimate Again re-sizes the work items and replaces the plan.') : null),
