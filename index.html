@@ -1674,7 +1674,7 @@ function staffingView() {
     st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err) : null);
   const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
     h('button', { class: 'mn-btn', disabled: busy, title: E.plan ? 'Re-sizes the work items and replaces the plan' : 'Reads the design and documents, sizes the work and builds the plan', onclick: () => runEstimate(d) }, busy ? 'Working' : (E.plan ? 'Estimate Again' : 'Generate Estimate')));
-  return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and clouds, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
+  return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and Shared Drive folder, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
 }
 function actionMenu(busy, d) {
   const root = h('div', { class: 'mn' }); let open = false;
