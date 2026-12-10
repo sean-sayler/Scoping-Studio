@@ -1799,7 +1799,7 @@ function sheetCard(d, E) {
   const I = E.sheetInfo, st = S.est || {}; if (!I && !E.sheet) return null;
   if (I && I.err) return h('div', { class: 'card est-warn', role: 'alert' }, h('h2', {}, 'Staffing Sheet Not Created'), h('p', { style: 'margin:0 0 8px' }, I.err), h('p', { class: 'small', style: 'margin:0 0 10px' }, 'The estimate below is complete. The staffing sheet is how the plan is reviewed and adjusted, so retry before sharing it.'), h('button', { class: 'btn sm', onclick: () => exportRetry(d) }, 'Retry Staffing Sheet'));
   const M = estCalc(E); const kids = [h('div', { class: 'sx-head' }, h('h2', {}, 'Staffing Sheet'), h('div', { class: 'sx-btns' }, h('a', { class: 'mn-btn', href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open Sheet ↗'), h('button', { class: 'mn-btn', disabled: !!st.busy, title: 'Reads the sheet and updates this estimate to match it', onclick: () => sheetSync(d) }, 'Sync Sheet')))];
-  if (st.diff && M) kids.push(h('div', { class: 'sx-warn', role: 'alert' }, h('span', { class: 'sx-pill sx-bad' }, '! The sheet does not match this estimate')));
+  if (st.diff && M) kids.push(h('div', { class: 'sx-warn', role: 'alert' }, h('span', { class: 'sx-pill sx-bad' }, 'The sheet does not match this estimate')));
   else if (st.diffErr) kids.push(h('div', { class: 'sx-warn small muted' }, 'Could not check the sheet: ' + st.diffErr));
   return h('div', { class: 'card' }, ...kids);
 }
