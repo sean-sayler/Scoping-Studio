@@ -1573,7 +1573,7 @@ function normPlan(o) {
   return { phases, phase_reasons: A_(o.phase_reasons).map(S_).filter(Boolean), resources, notes: A_(o.notes).map(S_).filter(Boolean) };
 }
 const safeDocUrlAny = v => { try { return new URL(S_(v).trim()).protocol === 'https:'; } catch (e) { return false; } };
-function estMissing(E) { const I = E.inputs, m = []; if (!I.start) m.push('start'); if (!safeDocUrlAny(I.folder)) m.push('folder'); I.clouds = S.cur.impl || ''; return m; }
+function estMissing(E) { const I = E.inputs, m = []; if (!I.start) m.push('start'); if (!safeDocUrlAny(I.folder) || !folderIdOf(I.folder)) m.push('folder'); I.clouds = S.cur.impl || ''; return m; }
 async function runEstimate(d) {
   const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
   const miss = estMissing(E); if (miss.length) { st.miss = miss; st.err = ''; renderPage(); toast('Add the missing inputs first'); return; }
@@ -1588,13 +1588,13 @@ async function runEstimate(d) {
     step('Building the staffing plan…'); E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); if (!E.plan.resources.length) throw new Error('No staffing plan came back. Try again.');
     let M = estCalc(E);
     if (M && M.gaps.length) { step('Working out options to close the gap…'); try { const g = await askJsonOnce(promptGap(d, E, M)); E.gap = A_(g.options).map(x => ({ name: S_(x.name), what_changes: S_(x.what_changes), cost_impact: S_(x.cost_impact), timeline_impact: S_(x.timeline_impact) })).filter(x => x.name); } catch (e) { E.gap = null; } }
-    E.at = Date.now(); estSave(); if (E.docs.error || !E.docs.list.length) toast('Estimate ready, but Salesforce documentation was not consulted. Vet the sizing by hand.', 7000); else toast('Estimate ready');
+    E.at = Date.now(); step('Creating the staffing sheet…'); const sx = await exportSafe(d, step); estSave(); if (sx) toast('Estimate ready, but the staffing sheet could not be created. Retry it from the Staffing Sheet card.', 8000); else if (E.docs.error || !E.docs.list.length) toast('Estimate ready, but Salesforce documentation was not consulted. Vet the sizing by hand.', 7000); else toast('Estimate ready');
   } catch (e) { st.err = estErrMsg(e); }
   finally { st.busy = false; renderPage(); }
 }
 async function replanStaffing(d) {
   const E = estOf(d), st = S.est || (S.est = {}); if (st.busy || !E.items.length) return; st.busy = true; st.err = ''; st.step = 'Rebuilding the staffing plan from the current work items…'; renderPage();
-  try { E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); E.gap = null; E.at = Date.now(); estSave(); toast('Staffing plan rebuilt'); } catch (e) { st.err = estErrMsg(e); } finally { st.busy = false; renderPage(); }
+  try { E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); E.gap = null; E.at = Date.now(); st.step = 'Updating the staffing sheet…'; const sx = await exportSafe(d, t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }); estSave(); toast(sx ? 'Staffing plan rebuilt, but the sheet could not be updated.' : 'Staffing plan rebuilt and added to the sheet'); } catch (e) { st.err = estErrMsg(e); } finally { st.busy = false; renderPage(); }
 }
 function estSummaryRefresh() { const w = $('#est-live'); if (w && S.draft && S.draft.est) w.replaceChildren(...estResults(S.draft, S.draft.est, true)); }
 function estDocLinks(E, i) {
@@ -1609,7 +1609,7 @@ function estField(E, k, label, o = {}) {
   return h('div', { id: 'ew-' + k, class: miss ? 'field-err' : '' }, h('label', { class: 'l', for: 'e-' + k }, ...(label.endsWith(' *') ? [label.slice(0, -2) + ' ', h('span', { class: 'req', 'aria-label': 'required' }, '*')] : [label])), inp, o.hint ? h('div', { class: 'small muted' }, o.hint) : null, miss ? h('div', { class: 'err-msg' }, o.req || 'Required before estimating.') : null);
 }
 function estFolder(E) {
-  const wrap = h('div', { id: 'ew-folder' }); const url = v => { const t = S_(v).trim(); try { const u = new URL(t); return u.protocol === 'https:' ? u.href : ''; } catch (e) { return ''; } };
+  const wrap = h('div', { id: 'ew-folder' }); const url = v => { const t = S_(v).trim(); try { const u = new URL(t); return u.protocol === 'https:' && folderIdOf(t) ? u.href : ''; } catch (e) { return ''; } };
   const draw = (editing) => {
     const link = url(E.inputs.folder); const kids = [h('label', { class: 'l', for: 'e-folder' }, 'Shared Drive Folder ', h('span', { class: 'req', 'aria-label': 'required' }, '*'))]; const need = (S.est && S.est.miss || []).includes('folder');
     if (link && !editing) kids.push(h('div', { class: 'est-link' }, h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Open Drive ↗'), h('button', { class: 'btn sm', onclick: () => draw(true) }, 'Change'), h('button', { class: 'btn sm', onclick: () => { E.inputs.folder = ''; estSave(); draw(true); } }, 'Clear')));
@@ -1631,6 +1631,7 @@ function estResults(d, E, live) {
   if (noDocs || DX.failed) out.push(h('div', { class: 'card est-warn', role: 'alert' }, h('h2', {}, noDocs ? 'Salesforce documentation was not consulted' : 'Salesforce documentation was only partly consulted'),
     h('p', { style: 'margin:0 0 6px' }, noDocs ? (DX.error ? DX.error : 'The documentation search returned no articles.') : DX.failed + ' of ' + A_(DX.queries).length + ' documentation searches failed, so some capabilities were sized without Help content.'),
     h('p', { class: 'small', style: 'margin:0' }, 'Vet this estimate more carefully: Claude sized from its own platform knowledge where documentation is missing, so check each out-of-the-box vs configuration vs custom-build call, licensing and add-on dependencies, and platform limits by hand. Use Estimate Again to retry once the connector is working.')));
+  { const sc = sheetCard(d, E); if (sc) out.push(sc); }
   out.push(cc('est-sum', 'Estimate Summary', h('p', { class: 'hint' }, 'Time and materials at list Rate Card rates, no contingency. Built ' + stamp + (E.rates ? ' with the Rate Card read from the template at that time.' : '.')),
     h('div', { class: 'est-tiles' }, tile('Total Hours', T.hours.toLocaleString()), tile('Total Cost', usd(T.cost)), tile('Blended Rate', usd(T.blended) + '/hr', 'total cost ÷ total hours'), tile('Duration', T.weeks + ' weeks', T.sprints + ' sprint' + (T.sprints === 1 ? '' : 's') + (T.goLive ? ' · go-live ' + fmtD(T.goLive) : '')), tile('Team Size', String(T.team))),
     h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Phase', 'Weeks', 'Dates', 'Hours', 'Cost'].map(x => h('th', {}, x)))),
@@ -1723,48 +1724,44 @@ function sheetChanges(a, b) {
   return L;
 }
 const sheetUrl = (id, sid) => 'https://docs.google.com/spreadsheets/d/' + id + '/edit#gid=' + sid;
-function exportAsk(d) {
-  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
-  const M = estCalc(E); if (!M) return;
-  if (M.res.some(r => r.rate == null)) { toast('A role has no Rate Card rate, so the sheet would not match. Estimate Again first.', 6000); return; }
-  const rev = !!(E.sheet && E.sheet.id), n = rev ? E.sheet.tabs.length + 1 : 1;
-  if (!rev && !folderIdOf(E.inputs.folder)) { toast('Could not read a folder from the Shared Drive link. Paste the folder link again.', 6000); return; }
-  if (rev) { askConfirm('This adds a new tab, ' + TAB0 + ' v' + (n) + ', to the same Google Sheet, copied from the latest tab and updated to the current estimate. Earlier tabs are not changed.', () => exportRun(d, ''), 'Add Revision'); return; }
-  const inp = h('input', { type: 'text', id: 'x-proj' }); inp.value = S.cur.impl || '';
-  modal({ title: 'Export To Google Sheet', body: h('div', {}, h('p', { class: 'hint' }, 'Copies the Staffing template into your Shared Drive folder and fills the ' + TAB0 + ' tab. The original template is never changed.'), h('label', { class: 'l', for: 'x-proj' }, 'Project name'), inp,
-    h('p', { class: 'small muted', style: 'margin-top:6px' }, 'File name: ' + (S.cur.customer || 'Client') + ' – <project> – Estimate – v1 – ' + new Date().toISOString().slice(0, 10))),
-    actions: [{ label: 'Cancel' }, { label: 'Export', kind: 'dark', onClick: () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } exportRun(d, v); } }] });
-}
-async function exportRun(d, project) {
-  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
-  const M = estCalc(E); if (!M) return; const rev = !!(E.sheet && E.sheet.id);
-  st.busy = true; st.err = ''; const step = t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }; step(rev ? 'Adding the revision tab…' : 'Copying the template into the Shared Drive folder…'); renderPage();
-  try {
-    const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' }; let id, sid, title, lay, prev;
-    if (!rev) {
-      const day = new Date().toISOString().slice(0, 10), name = [S.cur.customer || 'Client', project, 'Estimate', 'v1', day].join(' – ');
-      let p; try { p = await gx(mcp, GD, 'copy_file', { fileId: RC_SHEET, parentId: folderIdOf(E.inputs.folder), title: name }); } catch (e) { e.who = 'Google Drive'; throw e; }
-      id = p.id || (p.file && p.file.id) || (p.content && p.content.id); if (!id) throw new Error('Google Drive did not return the new file. Check the folder link and your access to that folder.');
-      title = TAB0; lay = { weeks: 24, rows: 10 }; sid = await sheetTabId(mcp, id, TAB0);
-      E.sheet = { id, name, project, tabs: [] };
-    } else {
-      id = E.sheet.id; prev = E.sheet.tabs[E.sheet.tabs.length - 1]; title = TAB0 + ' v' + (E.sheet.tabs.length + 1); lay = { ...prev.lay };
-      await mcp.callTool(GS, 'update_spreadsheet', { spreadsheetId: id, requests: [{ duplicateSheet: { sourceSheetId: prev.sid, newSheetName: title } }] }, { cache: { staleTime: 0, gcTime: 0, refresh: true } });
-      sid = await sheetTabId(mcp, id, title);
-    }
-    step('Filling ' + title + '…'); const chk = await sheetFill(mcp, id, sid, title, lay, M, E);
-    const snap = sheetSnap(M); const tab = { title, sid, lay: { weeks: M.T.weeks, rows: M.res.length }, at: Date.now(), snap, ok: chk.ok, sheet: { hours: chk.hours, cost: chk.cost } }; E.sheet.tabs.push(tab);
-    E.sheet.url = sheetUrl(id, sid); estSave();
-    st.busy = false; renderPage(); exportDone(E, tab, prev, chk);
-  } catch (e) {
-    st.busy = false; st.err = 'Export failed. ' + estErrMsg(e, e && e.who || 'Google Drive or Google Sheets') + (E.sheet && E.sheet.id && !E.sheet.tabs.length ? ' A copy may already exist in the folder: ' + (E.sheet.name || '') + '.' : ''); if (E.sheet && !E.sheet.tabs.length) delete E.sheet; renderPage();
+async function exportCore(d, step) {
+  const E = estOf(d), M = estCalc(E); if (!M) throw new Error('There is no estimate to export.');
+  if (M.res.some(r => r.rate == null)) throw new Error('A role has no Rate Card rate, so the sheet would not match the estimate.');
+  const rev = !!(E.sheet && E.sheet.id); const fid = folderIdOf(E.inputs.folder); if (!rev && !fid) throw new Error('Could not read a folder from the Shared Drive link. Paste the folder link again.');
+  step(rev ? 'Adding a revision tab to the staffing sheet…' : 'Creating the staffing sheet in your Shared Drive folder…');
+  const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' }; let id, sid, title, lay, prev;
+  if (!rev) {
+    const day = new Date().toISOString().slice(0, 10), project = S.cur.impl || 'Project', name = [S.cur.customer || 'Client', project, 'Estimate', 'v1', day].join(' – ');
+    let p; try { p = await gx(mcp, GD, 'copy_file', { fileId: RC_SHEET, parentId: fid, title: name }); } catch (e) { e.who = 'Google Drive'; throw e; }
+    id = p.id || (p.file && p.file.id) || (p.content && p.content.id); if (!id) throw new Error('Google Drive did not return the new file. Check the folder link and your access to that folder.');
+    E.sheet = { id, name, project, tabs: [] }; title = TAB0; lay = { weeks: 24, rows: 10 }; sid = await sheetTabId(mcp, id, TAB0);
+  } else {
+    id = E.sheet.id; prev = E.sheet.tabs[E.sheet.tabs.length - 1]; title = TAB0 + ' v' + (E.sheet.tabs.length + 1); lay = { ...prev.lay };
+    await mcp.callTool(GS, 'update_spreadsheet', { spreadsheetId: id, requests: [{ duplicateSheet: { sourceSheetId: prev.sid, newSheetName: title } }] }, { cache: { staleTime: 0, gcTime: 0, refresh: true } });
+    sid = await sheetTabId(mcp, id, title);
   }
+  step('Filling ' + title + '…'); const chk = await sheetFill(mcp, id, sid, title, lay, M, E);
+  const snap = sheetSnap(M); const tab = { title, sid, lay: { weeks: M.T.weeks, rows: M.res.length }, at: Date.now(), snap }; E.sheet.tabs.push(tab); E.sheet.url = sheetUrl(id, sid);
+  E.sheetInfo = { ok: chk.ok, tab: title, prev: prev ? prev.title : '', changes: prev ? sheetChanges(prev.snap, snap) : [], hours: chk.hours, cost: chk.cost, err: '', at: Date.now() };
 }
-function exportDone(E, tab, prev, chk) {
-  const ch = prev ? sheetChanges(prev.snap, tab.snap) : [];
-  modal({ title: prev ? 'Revision Added' : 'Sheet Created', body: h('div', {}, h('p', { style: 'margin:6px 0' }, h('a', { href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open ' + E.sheet.name + ' ↗'), ' (tab ' + tab.title + ')'),
-    chk.ok ? h('p', { class: 'small' }, '✓ Sheet totals match the app: ' + chk.hours.toLocaleString() + ' hrs, ' + usd(chk.cost) + '.') : h('p', { class: 'small bad' }, '! The sheet shows ' + chk.hours.toLocaleString() + ' hrs and ' + usd(chk.cost) + ' but the app shows ' + tab.snap.hours.toLocaleString() + ' hrs and ' + usd(tab.snap.cost) + '. Check the Rate Card tab in the sheet before sharing.'),
-    prev ? (ch.length ? h('div', {}, h('h4', { class: 'est-h' }, 'Changes from ' + prev.title), h('ul', { class: 'est-ul' }, ch.map(x => h('li', {}, x)))) : h('p', { class: 'small muted' }, 'No changes from ' + prev.title + '.')) : null), actions: [{ label: 'Close', kind: 'dark' }] });
+/* never throws: a failed export leaves the estimate in place and is shown on the Staffing Sheet card */
+async function exportSafe(d, step) {
+  const E = estOf(d);
+  try { await exportCore(d, step); return ''; }
+  catch (e) { if (E.sheet && !E.sheet.tabs.length) delete E.sheet; E.sheetInfo = { err: estErrMsg(e, e && e.who || 'Google Drive or Google Sheets'), at: Date.now() }; return E.sheetInfo.err; }
+}
+async function exportRetry(d) {
+  const st = S.est || (S.est = {}); if (st.busy) return; st.busy = true; st.err = ''; st.step = 'Creating the staffing sheet…'; renderPage();
+  const e = await exportSafe(d, t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }); estSave(); st.busy = false; renderPage(); toast(e ? 'The staffing sheet could not be created.' : 'Staffing sheet ready', 5000);
+}
+function sheetCard(d, E) {
+  const I = E.sheetInfo; if (!I && !E.sheet) return null;
+  if (I && I.err) return h('div', { class: 'card est-warn', role: 'alert' }, h('h2', {}, 'Staffing Sheet Not Created'), h('p', { style: 'margin:0 0 8px' }, I.err), h('p', { class: 'small', style: 'margin:0 0 10px' }, 'The estimate below is complete. The staffing sheet is how the plan is reviewed and adjusted, so retry before sharing it.'), h('button', { class: 'btn sm', onclick: () => exportRetry(d) }, 'Retry Staffing Sheet'));
+  const kids = [h('h2', {}, 'Staffing Sheet'), h('p', { style: 'margin:0 0 6px' }, h('a', { href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer', style: 'font-weight:700' }, 'Open ' + E.sheet.name + ' ↗'), ' · tab ' + (I && I.tab || E.sheet.tabs[E.sheet.tabs.length - 1].title))];
+  if (I) kids.push(I.ok ? h('p', { class: 'small', style: 'margin:0' }, '✓ Sheet totals match this estimate: ' + I.hours.toLocaleString() + ' hrs, ' + usd(I.cost) + '.') : h('p', { class: 'small bad', style: 'margin:0' }, '! The sheet shows ' + I.hours.toLocaleString() + ' hrs and ' + usd(I.cost) + ', which differs from this estimate. Check the Rate Card tab in the sheet.'));
+  if (I && I.prev) kids.push(I.changes.length ? h('div', {}, h('h4', { class: 'est-h' }, 'Changes from ' + I.prev), h('ul', { class: 'est-ul' }, I.changes.map(x => h('li', {}, x)))) : h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'No changes from ' + I.prev + '.'));
+  kids.push(h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Each new estimate adds a revision tab to this same sheet; earlier tabs are not changed.'));
+  return h('div', { class: 'card' }, ...kids);
 }
 function staffingView() {
   const d = S.draft; const E = estOf(d); const st = S.est || (S.est = {});
@@ -1775,7 +1772,6 @@ function staffingView() {
       estFolder(E)),
     st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err) : null);
   const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
-    E.sheet && E.sheet.url ? h('a', { class: 'small', href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer', style: 'margin-right:auto' }, 'Open Google Sheet ↗') : null, E.plan ? h('button', { class: 'mn-btn', disabled: busy, title: E.sheet ? 'Adds a new tab to the same sheet with the current estimate' : 'Copies the staffing template into your Shared Drive folder and fills it', onclick: () => exportAsk(d) }, E.sheet ? 'Export Revision' : 'Export To Google Sheet') : null,
     h('button', { class: 'mn-btn', disabled: busy, title: E.plan ? 'Re-sizes the work items and replaces the plan' : 'Reads the design and documents, sizes the work and builds the plan', onclick: () => runEstimate(d) }, busy ? 'Working' : (E.plan ? 'Estimate Again' : 'Generate Estimate')));
   return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and Shared Drive folder, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
 }
