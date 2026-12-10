@@ -52,7 +52,7 @@ main{min-width:0}
 .est-tile{background:var(--bg);border-radius:10px;padding:12px 14px}.est-tile .k{font-size:11.5px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}.est-tile .v{font-size:22px;font-weight:800;color:var(--navy)}.est-tile .s{font-size:12px;color:var(--slate)}
 .est-ul{margin:6px 0 0;padding-left:20px}.est-ul li{margin:3px 0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
-.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate)}.req{color:var(--orange);font-weight:800}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
+.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate)}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1331,12 +1331,12 @@ function estOf(d) {
 const estSave = () => queueDraft();
 
 /* rate card, read live from the template through the viewer's Google Sheets connector */
-function estErrMsg(e) {
-  const c = e && e.code;
-  if (c === 'server_not_connected' || c === 'selection_required') return 'Add the Google Sheets connector in claude.ai under Settings, Connectors, then try again.';
-  if (c === 'needs_reauth') return 'Reconnect the Google Sheets connector in claude.ai under Settings, Connectors, then try again.';
-  if (c === 'approval_required' || c === 'not_in_manifest' || c === 'consent_required' || c === 'not_granted') return 'Allow the Google Sheets connector when claude.ai asks, then try again.';
-  return (e && e.message) || 'something went wrong';
+function estErrMsg(e, who) {
+  const c = e && e.code; who = who || (e && e.who) || 'Google Sheets';
+  if (c === 'server_not_connected' || c === 'selection_required') return 'Add the ' + who + ' connector in claude.ai under Settings, Connectors, then try again.';
+  if (c === 'needs_reauth') return 'Reconnect the ' + who + ' connector in claude.ai under Settings, Connectors, then try again.';
+  if (c === 'approval_required' || c === 'not_in_manifest' || c === 'consent_required' || c === 'not_granted') return 'Allow the ' + who + ' connector when claude.ai asks, then try again.';
+  return (e && e.who ? e.who + ': ' : '') + ((e && e.message) || 'something went wrong');
 }
 async function loadRates() {
   const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
@@ -1348,6 +1348,48 @@ async function loadRates() {
   if (!rows.length) throw new Error('The Rate Card tab came back empty. Check the template sheet.');
   return rows;
 }
+
+/* Salesforce Help documentation, searched live through the viewer's connector */
+const SFDOCS = 'Salesforce-docs-76258744c9d7 MCP';
+const safeDocUrl = u => { try { const x = new URL(S_(u)); return x.protocol === 'https:' && /(^|\.)salesforce\.com$/.test(x.hostname) ? x.href : ''; } catch (e) { return ''; } };
+async function docsSearch(mcp, q) {
+  const call = async coll => {
+    const inp = { query: q.query, limit: 3 }; if (coll) inp.collection = coll;
+    const r = await mcp.callTool(SFDOCS, 'salesforce_docs_search', inp, { cache: { staleTime: 3600000, gcTime: 3600000 } });
+    let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } }
+    if (!p) { try { p = JSON.parse(gText(r)); } catch (e) { p = null; } }
+    return A_(p && p.chunks);
+  };
+  let ch = await call(q.collection); if (!ch.length && q.collection) ch = await call('');
+  return ch;
+}
+function promptDocQueries(d, E) {
+  return `You are preparing to size a Salesforce implementation. Write the searches to run against the official Salesforce Help documentation so each capability, integration and data topic in the approved Solution Design can be sized from what the platform actually provides.
+
+Write 8 to 12 searches. Each is a complete natural-language question (full sentences beat keywords) about one capability, process, integration pattern, data migration topic, or platform limit that drives effort: is it out-of-the-box, configuration or custom build; which standard objects apply; licensing or add-on dependencies; limits; setup steps. Cover the whole design, not just one area.
+Optional "collection" scopes a search to one docs area, as "area/subarea" with a slash. Known areas: admin/ind (Life Sciences Cloud and other industries), admin/ai (Agentforce), developer/lwc, legacydeveloper/apexref, admin/release-notes. Omit it when unsure.
+
+CUSTOMER: ${d.customer}; IMPLEMENTATION: ${d.impl}
+
+APPROVED SOLUTION DESIGN
+${designText(d)}
+
+Return ONLY JSON: {"queries":[{"topic":"short label","query":"full question","collection":""}]}`;
+}
+async function researchDocs(d, E) {
+  const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
+  const plan = await askJsonOnce(promptDocQueries(d, E));
+  const qs = A_(plan.queries).map(q => ({ topic: S_(q.topic).trim(), query: S_(q.query).trim().slice(0, 600), collection: S_(q.collection).trim() })).filter(q => q.query).slice(0, 12);
+  if (!qs.length) throw new Error('No documentation searches were produced. Try again.');
+  const res = await Promise.all(qs.map(q => docsSearch(mcp, q).then(c => ({ q, c }))));
+  const seen = new Map(), docs = []; let budget = 60000;
+  res.forEach(({ q, c }) => c.forEach(x => {
+    const key = S_(x.documentPath || x.url); if (!key || seen.has(key)) return; const m = x.metadata || {}; const text = S_(x.content).slice(0, 1800); if (budget < text.length) return; budget -= text.length;
+    const doc = { id: 'D' + (docs.length + 1), title: S_(m.title || m.section_title || key), url: safeDocUrl(x.url || m.source_url), release: S_(m.release), topic: q.topic, text }; seen.set(key, doc); docs.push(doc);
+  }));
+  return { queries: qs.map(q => q.topic || q.query), docs };
+}
+const docsBlock = docs => docs.length ? docs.map(x => `<doc id="${x.id}" title="${x.title.replace(/"/g, "'")}" release="${x.release}" topic="${x.topic.replace(/"/g, "'")}">\n${x.text}\n</doc>`).join('\n') : '(no documentation excerpts were found)';
 
 /* deterministic model: phases, weekly hours, cost, checks */
 function estCalc(E) {
@@ -1410,6 +1452,7 @@ function estCalc(E) {
   V.push('Build work items total ' + buildHrs.toLocaleString() + ' hrs; the sprinting developers are staffed for ' + sprintStaffed.toLocaleString() + ' hrs over ' + sprints + ' sprint(s) (' + sprints * 2 + ' weeks).');
   add(Math.abs(pct) <= 0.15, Math.abs(pct) <= 0.15 ? 'Work-item hours are within 15% of staffed hours.' : 'Work-item hours and staffed hours differ by more than 15%; see variances.');
   const nT = A_(E.notes && E.notes.tbds).length, nA = A_(E.notes && E.notes.assumptions).length; add(true, nT + ' TBD(s) and ' + nA + ' assumption(s) are listed below.');
+  const nDocs = A_(E.docs && E.docs.list).length; add(nDocs > 0, nDocs ? 'Salesforce Help consulted: ' + nDocs + ' article excerpt(s) from ' + A_(E.docs.queries).length + ' searches.' : 'No Salesforce documentation was retrieved for this estimate. Estimate Again to retry.');
   const nd = S.files.filter(f => f.include && f.text).length; add(true, nd ? nd + ' supporting document(s) were read; possible scope gaps and source conflicts are listed below.' : 'No supporting documents were provided; sizing rests on the Solution Design alone.');
   /* target date / budget */
   const gaps = []; const I = E.inputs;
@@ -1435,12 +1478,12 @@ function designText(d) {
 function inputsText(I) { return ['Project start date: ' + I.start, 'Products/clouds in scope: ' + I.clouds, 'Target go-live: ' + (I.target || 'not given'), 'Budget cap: ' + (I.budget || 'not given'), 'Personas: ' + (I.personas || 'not given'), 'Countries/markets: ' + (I.markets || 'not given'), 'Languages: ' + (I.languages || 'not given'),
   'Data migration sources and volumes: ' + (I.migration || 'not given'), 'Client-side roles available: ' + (I.clientRoles || 'not given')].join('\n'); }
 const EST_RULES = `You scope and size client projects for Torrent Consulting, a Salesforce consultancy. The approved Solution Design defines scope; supporting documents only inform how complex the work is. Never invent rates, client facts, volumes or dates: anything you cannot confirm is a TBD. Add no contingency.`;
-function promptItems(d, E, src) {
+function promptItems(d, E, src, docs) {
   return `${EST_RULES}
 
 TASK: Break the approved Solution Design into work items and size each one, bottom-up.
 - Categories (use exactly): ${ICATS.join(', ')}.
-- Size each item with your judgment, grounded in current Salesforce platform knowledge. Decide whether the capability is out-of-the-box, configuration or custom build (Apex/LWC/Flow), use the standard data model (for Life Sciences Cloud, the post-2024 standard objects) instead of assuming custom objects, and watch for platform limits, licensing or add-on dependencies and known implementation pitfalls.
+- Size each item with your judgment, grounded FIRST in the Salesforce documentation excerpts below (retrieved live from Salesforce Help). Decide whether the capability is out-of-the-box, configuration or custom build (Apex/LWC/Flow), use the standard data model instead of assuming custom objects, and watch for platform limits, licensing or add-on dependencies and implementation pitfalls the documentation states. When a document drove a decision, list its id (e.g. "D3") in the item's sources array and say the finding in plain words in the reason (e.g. "Standard Visit object and Admin Console settings: config only"). Never put ids in the reason text. Where the documentation is silent, use your platform knowledge and leave sources empty.
 - For every item give: category, title, size (S, M or L), hours (whole number), and a one-line reason (e.g. "OOTB Visit object, config only" or "custom LWC; no standard component for X"). Cite the source document name in the reason when a document drove the sizing. Split anything too big to size confidently.
 - Use complexity drivers from the supporting documents (data volumes, number of integrations and systems, personas, markets, languages, compliance).
 - If a supporting document mentions something the Solution Design does not (an extra integration, another market), do NOT add it to the items: list it in scope_gaps. When sources disagree, list it in conflicts with the source you followed.
@@ -1455,8 +1498,11 @@ ${designText(d)}
 SUPPORTING MATERIAL
 ${src.text}
 
+SALESFORCE DOCUMENTATION (live from Salesforce Help)
+${docsBlock(docs)}
+
 Return ONLY JSON:
-{"items":[{"category":"","title":"","size":"S|M|L","hours":0,"reason":""}],
+{"items":[{"category":"","title":"","size":"S|M|L","hours":0,"reason":"","sources":["D1"]}],
  "drivers":{"integrations":0,"personas":null,"markets":null,"languages":null,"migration":false,"multi_org_cicd":false,"adoption_risk":"low|medium|high","notes":""},
  "assumptions":[""],"tbds":[""],"scope_gaps":[{"item":"","source":""}],"conflicts":[{"topic":"","followed":"","other":""}]}`;
 }
@@ -1510,7 +1556,7 @@ Return ONLY JSON: {"options":[{"name":"","what_changes":"","cost_impact":"","tim
 }
 const nInt = x => { const n = Math.round(Number(x)); return isFinite(n) && n > 0 ? n : 0; };
 function normItems(o) {
-  const items = A_(o.items).map(i => ({ id: uid(), category: ICATS.find(c => c.toLowerCase() === S_(i.category).toLowerCase()) || 'Configuration', title: S_(i.title).trim(), size: ['S', 'M', 'L'].includes(S_(i.size).toUpperCase()) ? S_(i.size).toUpperCase() : 'M', hours: nInt(i.hours), reason: S_(i.reason).trim() })).filter(i => i.title && i.hours);
+  const items = A_(o.items).map(i => ({ id: uid(), category: ICATS.find(c => c.toLowerCase() === S_(i.category).toLowerCase()) || 'Configuration', title: S_(i.title).trim(), size: ['S', 'M', 'L'].includes(S_(i.size).toUpperCase()) ? S_(i.size).toUpperCase() : 'M', hours: nInt(i.hours), reason: S_(i.reason).trim(), docs: A_(i.sources).map(S_).filter(x => /^D\d+$/.test(x)) })).filter(i => i.title && i.hours);
   const dr = o.drivers || {};
   return { items, notes: { assumptions: A_(o.assumptions).map(S_).filter(Boolean), tbds: A_(o.tbds).map(S_).filter(Boolean),
     scope_gaps: A_(o.scope_gaps).map(g => ({ item: S_(g.item), source: S_(g.source) })).filter(g => g.item), conflicts: A_(o.conflicts).map(c => ({ topic: S_(c.topic), followed: S_(c.followed), other: S_(c.other) })).filter(c => c.topic),
@@ -1531,10 +1577,11 @@ async function runEstimate(d) {
   st.miss = []; st.busy = true; st.err = ''; const step = t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; };
   renderPage();
   try {
-    step('Reading the Rate Card from the template…'); const rows = await loadRates();
-    step('Sizing work items from the design and project documents…'); const src = buildSources(); const a = normItems(await askJsonOnce(promptItems(d, E, src)));
+    step('Reading the Rate Card from the template…'); let rows; try { rows = await loadRates(); } catch (e) { e.who = 'Google Sheets'; throw e; }
+    step('Researching Salesforce documentation…'); let R; try { R = await researchDocs(d, E); } catch (e) { e.who = SFDOCS; throw e; }
+    step('Sizing work items from the design, project documents and Salesforce Help…'); const src = buildSources(); const a = normItems(await askJsonOnce(promptItems(d, E, src, R.docs)));
     if (!a.items.length) throw new Error('No work items came back. Try again.');
-    E.items = a.items; E.notes = a.notes; E.rates = { rows, at: Date.now() }; E.gap = null;
+    E.items = a.items; E.notes = a.notes; E.rates = { rows, at: Date.now() }; E.gap = null; E.docs = { queries: R.queries, list: R.docs.map(x => ({ id: x.id, title: x.title, url: x.url, release: x.release })), at: Date.now() };
     step('Building the staffing plan…'); E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); if (!E.plan.resources.length) throw new Error('No staffing plan came back. Try again.');
     let M = estCalc(E);
     if (M && M.gaps.length) { step('Working out options to close the gap…'); try { const g = await askJsonOnce(promptGap(d, E, M)); E.gap = A_(g.options).map(x => ({ name: S_(x.name), what_changes: S_(x.what_changes), cost_impact: S_(x.cost_impact), timeline_impact: S_(x.timeline_impact) })).filter(x => x.name); } catch (e) { E.gap = null; } }
@@ -1547,6 +1594,11 @@ async function replanStaffing(d) {
   try { E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); E.gap = null; E.at = Date.now(); estSave(); toast('Staffing plan rebuilt'); } catch (e) { st.err = estErrMsg(e); } finally { st.busy = false; renderPage(); }
 }
 function estSummaryRefresh() { const w = $('#est-live'); if (w && S.draft && S.draft.est) w.replaceChildren(...estResults(S.draft, S.draft.est, true)); }
+function estDocLinks(E, i) {
+  const L = A_(E.docs && E.docs.list); const hit = A_(i.docs).map(id => L.find(x => x.id === id)).filter(Boolean); if (!hit.length) return null;
+  const kids = []; hit.forEach((x, n) => { if (n) kids.push(' · '); kids.push(x.url ? h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.title + (x.release ? ' (' + x.release + ')' : '') + ' ↗') : x.title); });
+  return h('div', { class: 'est-src' }, 'Docs: ', ...kids);
+}
 function estField(E, k, label, o = {}) {
   const miss = (S.est && S.est.miss || []).includes(k);
   const inp = o.area ? h('textarea', { rows: 2, id: 'e-' + k, placeholder: o.ph || '' }) : h('input', { type: o.type || 'text', id: 'e-' + k, placeholder: o.ph || '' });
@@ -1591,11 +1643,11 @@ function estResults(d, E, live) {
   out.push(cc('est-time', 'Timeline', h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Phase', 'Group', 'Weeks', 'Starts'].map(x => h('th', {}, x)))),
     h('tbody', {}, M.phases.filter(p => p.weeks).map(p => h('tr', {}, h('td', {}, p.key === 'sprints' ? 'Sprints 1 to ' + T.sprints : p.name), h('td', {}, PGROUP[p.group]), h('td', {}, p.weeks > 1 ? 'Week ' + p.start + ' to ' + p.end : 'Week ' + p.start), h('td', {}, E.inputs.start ? fmtD(addWeeks(E.inputs.start, p.start - 1)) : ''))))))));
   const catT = {}; E.items.forEach(i => { catT[i.category] = (catT[i.category] || 0) + i.hours; });
-  out.push(cc('est-items', 'Work-Item Breakdown (' + E.items.length + ')', h('p', { class: 'hint' }, 'Sizes and hours are Claude\'s judgment from the Solution Design and project documents, using its Salesforce platform knowledge. Live Salesforce documentation lookups are not available in this view, so check the out-of-the-box versus custom calls. Edit hours, then Rebuild Staffing From Work Items.'),
+  out.push(cc('est-items', 'Work-Item Breakdown (' + E.items.length + ')', h('p', { class: 'hint' }, 'Sizes and hours are Claude\'s judgment from the Solution Design and project documents, checked against Salesforce Help where it covers the capability (linked under each reason). Where the docs are silent, Claude used its platform knowledge. Edit hours, then Rebuild Staffing From Work Items.'),
     h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Category', 'Work item', 'Size', 'Hours', 'Reason', ''].map(x => h('th', {}, x)))),
       h('tbody', {}, ICATS.flatMap(c => E.items.filter(i => i.category === c)).map(i => h('tr', {}, h('td', {}, i.category), h('td', {}, i.title), h('td', {}, i.size),
         h('td', {}, (() => { const n = h('input', { type: 'number', min: '0', step: '1', class: 'est-hrs', value: String(i.hours), 'aria-label': 'Hours for ' + i.title }); n.addEventListener('change', () => { i.hours = nInt(n.value); estSave(); estSummaryRefresh(); }); return n; })()),
-        h('td', { class: 'small' }, i.reason), h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove work item', onclick: () => { E.items.splice(E.items.indexOf(i), 1); estSave(); renderPage(); } }, '×'))))))),
+        h('td', { class: 'small' }, i.reason, estDocLinks(E, i)), h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove work item', onclick: () => { E.items.splice(E.items.indexOf(i), 1); estSave(); renderPage(); } }, '×'))))))),
     h('p', { class: 'small muted', style: 'margin-top:8px' }, ICATS.filter(c => catT[c]).map(c => c + ' ' + catT[c].toLocaleString()).join(' · ') + ' · Total ' + T.itemHrs.toLocaleString() + ' hrs')));
   const N = E.notes || {}; const lst = (t, a, f) => a.length ? [h('h4', { class: 'est-h' }, t), h('ul', { class: 'est-ul' }, a.map(f))] : [];
   out.push(cc('est-notes', 'Assumptions, TBDs and Variances', h('p', { class: 'hint' }, 'For you to resolve. These are not written to the sheet.'),
