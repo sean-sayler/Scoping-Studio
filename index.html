@@ -1665,15 +1665,117 @@ function estResults(d, E, live) {
   out.push(cc('est-chk', 'Checks Before Delivering', h('ul', { class: 'est-chk' }, M.checks.map(c => h('li', { class: c.ok ? 'ok' : 'warn' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '!'), ' ', c.text)))));
   return out;
 }
+/* ============ Google Sheet export (Staffing Guidelines section 7) ============ */
+const GD = 'Google Drive', GS = 'Google Sheets', TAB0 = 'Rate Card RA';
+const colL = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+async function gx(mcp, server, tool, input) {
+  const r = await mcp.callTool(server, tool, input, { cache: { staleTime: 0, gcTime: 60000, refresh: true } });
+  let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } }
+  if (!p) { try { p = JSON.parse(gText(r)); } catch (e) { p = null; } }
+  return p || {};
+}
+const folderIdOf = u => { try { const x = new URL(S_(u).trim()); const m = x.pathname.match(/\/folders\/([\w-]+)/); return m ? m[1] : (x.searchParams.get('id') || ''); } catch (e) { return ''; } };
+const xSerial = iso => { const [y, m, d] = iso.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5); };
+const xNum = v => parseFloat(S_(v).replace(/[$,\s]/g, ''));
+const GRP_LABEL = ['Discovery', 'Sprinting', 'Readiness', 'Support'];
+const xCell = v => v === undefined || v === null || v === '' ? {} : typeof v === 'number' ? { userEnteredValue: { numberValue: v } } : v[0] === '=' ? { userEnteredValue: { formulaValue: v } } : { userEnteredValue: { stringValue: v } };
+async function sheetTabId(mcp, id, title) {
+  const p = await gx(mcp, GS, 'get_spreadsheet', { spreadsheetId: id, fields: ['sheets.properties.sheetId', 'sheets.properties.title'] });
+  const c = p.content || p; const s = A_(c.sheets).map(x => x.properties || {}).find(x => x.title === title);
+  if (!s || s.sheetId == null) throw new Error('The sheet tab "' + title + '" was not found in the copy.'); return s.sheetId;
+}
+/* write the plan into one Rate Card RA tab; the template's own totals formulas are rewritten over the resized range */
+async function sheetFill(mcp, id, sid, title, lay, M, E) {
+  const N = M.T.weeks, R = M.res.length, q = [];
+  if (R < lay.rows) q.push({ deleteDimension: { range: { sheetId: sid, dimension: 'ROWS', startIndex: 10 + R, endIndex: 10 + lay.rows } } });
+  if (R > lay.rows) q.push({ insertDimension: { range: { sheetId: sid, dimension: 'ROWS', startIndex: 10 + lay.rows - 1, endIndex: 10 + lay.rows - 1 + (R - lay.rows) }, inheritFromBefore: true } });
+  if (N < lay.weeks) q.push({ deleteDimension: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: 6 + N, endIndex: 6 + lay.weeks } } });
+  if (N > lay.weeks) q.push({ insertDimension: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: 6 + lay.weeks - 1, endIndex: 6 + lay.weeks - 1 + (N - lay.weeks) }, inheritFromBefore: true } });
+  const up = (r, c, rows) => q.push({ updateCells: { start: { sheetId: sid, rowIndex: r, columnIndex: c }, rows: rows.map(x => ({ values: x.map(xCell) })), fields: 'userEnteredValue' } });
+  const first = 11, last = 10 + R, hr = 11 + R, cr = 12 + R, TC = 6 + N, TCL = colL(TC), CL = colL(TC + 1), lw = colL(5 + N);
+  const grp = [], det = [], wk = [], dt = [], hrs = [], cst = [];
+  for (let w = 1; w <= N; w++) {
+    const p = M.phases.find(x => x.weeks && w >= x.start && w <= x.end) || {};
+    grp.push(GRP_LABEL[p.group] || ''); det.push(p.key === 'sprints' ? 'Sprint ' + (Math.floor((w - p.start) / 2) + 1) : p.key === 'support' ? 'Support' : (p.name || ''));
+    wk.push('Week ' + w); const L = colL(5 + w); dt.push(w === 1 ? '=B3' : '=' + colL(4 + w) + '10+7');
+    hrs.push('=SUM(' + L + first + ':' + L + last + ')'); cst.push('=SUMPRODUCT(' + L + first + ':' + L + last + ', $E$' + first + ':$E$' + last + ')');
+  }
+  up(0, 1, [['=' + TCL + cr + '/' + TCL + hr]]); up(1, 1, [[N]]); up(2, 1, [[xSerial(E.inputs.start)]]);
+  up(4, 6, [grp]); up(5, 6, [det]); up(8, 6, [wk]); up(9, 6, [dt]); up(9, TC, [['Totals', 'Cost']]);
+  M.res.forEach((r, i) => { const n = first + i;
+    up(9 + 1 + i, 0, [[r.workstream, r.rate_role, r.delivery_role, r.location, "=INDEX('Rate Card'!C:C, MATCH(D" + n + "&B" + n + ", 'Rate Card'!D:D, 0))", '', ...r.weekly.map(x => x || ''), '=SUM(G' + n + ':' + lw + n + ')', '=' + TCL + n + '*E' + n]]); });
+  up(hr - 1, 5, [['Weekly Hours', ...hrs, '=SUM(G' + hr + ':' + lw + hr + ')']]);
+  up(cr - 1, 5, [['Projected Weekly Cost', ...cst, '=SUM(' + CL + first + ':' + CL + last + ')']]);
+  await mcp.callTool(GS, 'update_spreadsheet', { spreadsheetId: id, requests: q }, { cache: { staleTime: 0, gcTime: 0, refresh: true } });
+  /* read the sheet's own totals back and compare with the app */
+  const vals = async rg => { const p = await gx(mcp, GS, 'get_values', { spreadsheetId: id, range: rg }); return A_(p.values || (p.content && p.content.values)); };
+  const t = await vals("'" + title + "'!" + TCL + hr + ':' + TCL + cr), b = await vals("'" + title + "'!B1");
+  const sh = xNum(S_(t[0] && t[0][0])), sc = xNum(S_(t[1] && t[1][0])), sb = xNum(S_(b[0] && b[0][0]));
+  return { hours: sh, cost: sc, blended: sb, ok: sh === M.T.hours && Math.abs(sc - M.T.cost) <= 1 };
+}
+function sheetSnap(M) { return { hours: M.T.hours, cost: Math.round(M.T.cost), weeks: M.T.weeks, blended: M.T.blended, roles: M.res.map(r => r.delivery_role + ' (' + r.workstream + ')') }; }
+function sheetChanges(a, b) {
+  const L = []; const dl = (n, x, y, f) => { if (x !== y) L.push(n + ': ' + f(x) + ' to ' + f(y) + ' (' + (y > x ? '+' : '') + f(y - x) + ')'); };
+  dl('Cost', a.cost, b.cost, usd); dl('Hours', a.hours, b.hours, n => Math.round(n).toLocaleString()); dl('Duration', a.weeks, b.weeks, n => n + ' wk'); dl('Blended rate', Math.round(a.blended), Math.round(b.blended), n => usd(n) + '/hr');
+  const cnt = arr => arr.reduce((m, x) => (m[x] = (m[x] || 0) + 1, m), {}); const ca = cnt(a.roles), cb = cnt(b.roles);
+  const add = [], rem = []; new Set([...Object.keys(ca), ...Object.keys(cb)]).forEach(k => { const d = (cb[k] || 0) - (ca[k] || 0); for (let i = 0; i < Math.abs(d); i++) (d > 0 ? add : rem).push(k); });
+  if (add.length) L.push('Roles added: ' + add.join(', ')); if (rem.length) L.push('Roles removed: ' + rem.join(', '));
+  return L;
+}
+const sheetUrl = (id, sid) => 'https://docs.google.com/spreadsheets/d/' + id + '/edit#gid=' + sid;
+function exportAsk(d) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
+  const M = estCalc(E); if (!M) return;
+  if (M.res.some(r => r.rate == null)) { toast('A role has no Rate Card rate, so the sheet would not match. Estimate Again first.', 6000); return; }
+  const rev = !!(E.sheet && E.sheet.id), n = rev ? E.sheet.tabs.length + 1 : 1;
+  if (!rev && !folderIdOf(E.inputs.folder)) { toast('Could not read a folder from the Shared Drive link. Paste the folder link again.', 6000); return; }
+  if (rev) { askConfirm('This adds a new tab, ' + TAB0 + ' v' + (n) + ', to the same Google Sheet, copied from the latest tab and updated to the current estimate. Earlier tabs are not changed.', () => exportRun(d, ''), 'Add Revision'); return; }
+  const inp = h('input', { type: 'text', id: 'x-proj' }); inp.value = S.cur.impl || '';
+  modal({ title: 'Export To Google Sheet', body: h('div', {}, h('p', { class: 'hint' }, 'Copies the Staffing template into your Shared Drive folder and fills the ' + TAB0 + ' tab. The original template is never changed.'), h('label', { class: 'l', for: 'x-proj' }, 'Project name'), inp,
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, 'File name: ' + (S.cur.customer || 'Client') + ' – <project> – Estimate – v1 – ' + new Date().toISOString().slice(0, 10))),
+    actions: [{ label: 'Cancel' }, { label: 'Export', kind: 'dark', onClick: () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } exportRun(d, v); } }] });
+}
+async function exportRun(d, project) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
+  const M = estCalc(E); if (!M) return; const rev = !!(E.sheet && E.sheet.id);
+  st.busy = true; st.err = ''; const step = t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }; step(rev ? 'Adding the revision tab…' : 'Copying the template into the Shared Drive folder…'); renderPage();
+  try {
+    const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' }; let id, sid, title, lay, prev;
+    if (!rev) {
+      const day = new Date().toISOString().slice(0, 10), name = [S.cur.customer || 'Client', project, 'Estimate', 'v1', day].join(' – ');
+      let p; try { p = await gx(mcp, GD, 'copy_file', { fileId: RC_SHEET, parentId: folderIdOf(E.inputs.folder), title: name }); } catch (e) { e.who = 'Google Drive'; throw e; }
+      id = p.id || (p.file && p.file.id) || (p.content && p.content.id); if (!id) throw new Error('Google Drive did not return the new file. Check the folder link and your access to that folder.');
+      title = TAB0; lay = { weeks: 24, rows: 10 }; sid = await sheetTabId(mcp, id, TAB0);
+      E.sheet = { id, name, project, tabs: [] };
+    } else {
+      id = E.sheet.id; prev = E.sheet.tabs[E.sheet.tabs.length - 1]; title = TAB0 + ' v' + (E.sheet.tabs.length + 1); lay = { ...prev.lay };
+      await mcp.callTool(GS, 'update_spreadsheet', { spreadsheetId: id, requests: [{ duplicateSheet: { sourceSheetId: prev.sid, newSheetName: title } }] }, { cache: { staleTime: 0, gcTime: 0, refresh: true } });
+      sid = await sheetTabId(mcp, id, title);
+    }
+    step('Filling ' + title + '…'); const chk = await sheetFill(mcp, id, sid, title, lay, M, E);
+    const snap = sheetSnap(M); const tab = { title, sid, lay: { weeks: M.T.weeks, rows: M.res.length }, at: Date.now(), snap, ok: chk.ok, sheet: { hours: chk.hours, cost: chk.cost } }; E.sheet.tabs.push(tab);
+    E.sheet.url = sheetUrl(id, sid); estSave();
+    st.busy = false; renderPage(); exportDone(E, tab, prev, chk);
+  } catch (e) {
+    st.busy = false; st.err = 'Export failed. ' + estErrMsg(e, e && e.who || 'Google Drive or Google Sheets') + (E.sheet && E.sheet.id && !E.sheet.tabs.length ? ' A copy may already exist in the folder: ' + (E.sheet.name || '') + '.' : ''); if (E.sheet && !E.sheet.tabs.length) delete E.sheet; renderPage();
+  }
+}
+function exportDone(E, tab, prev, chk) {
+  const ch = prev ? sheetChanges(prev.snap, tab.snap) : [];
+  modal({ title: prev ? 'Revision Added' : 'Sheet Created', body: h('div', {}, h('p', { style: 'margin:6px 0' }, h('a', { href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open ' + E.sheet.name + ' ↗'), ' (tab ' + tab.title + ')'),
+    chk.ok ? h('p', { class: 'small' }, '✓ Sheet totals match the app: ' + chk.hours.toLocaleString() + ' hrs, ' + usd(chk.cost) + '.') : h('p', { class: 'small bad' }, '! The sheet shows ' + chk.hours.toLocaleString() + ' hrs and ' + usd(chk.cost) + ' but the app shows ' + tab.snap.hours.toLocaleString() + ' hrs and ' + usd(tab.snap.cost) + '. Check the Rate Card tab in the sheet before sharing.'),
+    prev ? (ch.length ? h('div', {}, h('h4', { class: 'est-h' }, 'Changes from ' + prev.title), h('ul', { class: 'est-ul' }, ch.map(x => h('li', {}, x)))) : h('p', { class: 'small muted' }, 'No changes from ' + prev.title + '.')) : null), actions: [{ label: 'Close', kind: 'dark' }] });
+}
 function staffingView() {
   const d = S.draft; const E = estOf(d); const st = S.est || (S.est = {});
   const when = new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
   const busy = !!st.busy;
-  const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '. * marks a required input; nothing is guessed if it is missing.'),
+  const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '.'),
     est2(estField(E, 'start', 'Project start date *', { type: 'date' }),
       estFolder(E)),
     st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err) : null);
   const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
+    E.sheet && E.sheet.url ? h('a', { class: 'small', href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer', style: 'margin-right:auto' }, 'Open Google Sheet ↗') : null, E.plan ? h('button', { class: 'mn-btn', disabled: busy, title: E.sheet ? 'Adds a new tab to the same sheet with the current estimate' : 'Copies the staffing template into your Shared Drive folder and fills it', onclick: () => exportAsk(d) }, E.sheet ? 'Export Revision' : 'Export To Google Sheet') : null,
     h('button', { class: 'mn-btn', disabled: busy, title: E.plan ? 'Re-sizes the work items and replaces the plan' : 'Reads the design and documents, sizes the work and builds the plan', onclick: () => runEstimate(d) }, busy ? 'Working' : (E.plan ? 'Estimate Again' : 'Generate Estimate')));
   return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and Shared Drive folder, then Generate Estimate. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
 }
