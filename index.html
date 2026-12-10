@@ -583,7 +583,7 @@ async function openProject(id) {
     if (dd && dd.json) { S.draft = JSON.parse(dd.json); S.prevJson = dd.prev || '';
       if (dd.prev && !S.versions.length) { try { const pd = JSON.parse(dd.prev); const v = { id: uid(), pid: id, json: dd.prev, label: 'Previous version (before your last regeneration or revision)', created: (pd && pd.generatedAt) || dd.updated || Date.now(), customer: pd.customer, mode: pd.mode }; S.versions.unshift(v); S.store.saveVersion(v).catch(() => {}); } catch (e) {} } }
   } catch (e) { toast('Could not load project data: ' + e.message, 6000); }
-  S.loading = false; S.tab = S.draft ? 'draft' : 'inputs'; render();
+  S.loading = false; { const t = p.tab; S.tab = t === 'staffing' && S.draft && S.draft.approved ? 'staffing' : t === 'draft' && S.draft ? 'draft' : t === 'inputs' ? 'inputs' : (S.draft ? 'draft' : 'inputs'); } render();
 }
 
 /* ============ project create / delete ============ */
@@ -691,6 +691,7 @@ function renderPage() {
     return;
   }
   if (S.tab === 'staffing' && !(S.draft && S.draft.approved)) S.tab = 'draft';
+  if (S.cur.tab !== S.tab) { S.cur.tab = S.tab; const p = S.cur; queue('p:' + p.id, () => S.store.saveProject(p)); }
   pg.replaceChildren(S.tab === 'inputs' ? inputsView() : S.tab === 'staffing' ? staffingView() : draftView());
   window.scrollTo(0, y);
 }
