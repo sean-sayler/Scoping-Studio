@@ -45,6 +45,7 @@ main{min-width:0}
 .tab{all:unset;cursor:pointer;padding:10px 16px;font-weight:600;color:var(--slate);border-bottom:3px solid transparent}
 .tab:hover{color:var(--navy)}
 .tab:focus-visible{outline:2px solid var(--soft)}
+.tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
 .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:18px}
@@ -668,7 +669,8 @@ function renderTop() {
     h('div', { class: 'toprow' }, h('div', {}, h('h1', { id: 'ptitle' }, p.customer || 'New project')),
       h('div', { class: 'row' }, h('span', { id: 'savest', class: 'savest' }), h('button', { class: 'btn sm', onclick: () => deleteProjectModal() }, 'Delete'))),
     h('div', { class: 'tabs', role: 'tablist' },
-      ['inputs', 'draft'].map(k => h('button', { class: 'tab' + (S.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': String(S.tab === k), onclick: () => { S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : '2 · Solution Design'))));
+      ['inputs', 'draft', 'staffing'].map(k => { const locked = k === 'staffing' && !(S.draft && S.draft.approved);
+        return h('button', { class: 'tab' + (S.tab === k ? ' on' : '') + (locked ? ' locked' : ''), role: 'tab', 'aria-selected': String(S.tab === k), 'aria-disabled': String(locked), title: locked ? 'Approve the draft (Actions, Approve Draft) to unlock the staffing estimator' : '', onclick: () => { if (locked) { toast('Approve the draft first, from the Actions menu on Solution Design'); return; } S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : k === 'draft' ? '2 · Solution Design' : '3 · Staffing Estimator'); })));
   renderSaveStatus();
 }
 function renderPage() {
@@ -680,7 +682,8 @@ function renderPage() {
       S.store ? h('button', { class: 'btn primary', onclick: newProjectModal }, '+ New Project') : null));
     return;
   }
-  pg.replaceChildren(S.tab === 'inputs' ? inputsView() : draftView());
+  if (S.tab === 'staffing' && !(S.draft && S.draft.approved)) S.tab = 'draft';
+  pg.replaceChildren(S.tab === 'inputs' ? inputsView() : S.tab === 'staffing' ? staffingView() : draftView());
   window.scrollTo(0, y);
 }
 
@@ -1163,6 +1166,7 @@ function validate() {
 }
 function startGenerate() {
   if (S.gen && S.gen.running) { toast('A draft is already running'); return; }
+  if (S.draft && S.draft.approved && !startGenerate.ok) { askConfirm('This draft is approved. Regenerating replaces it with a new draft and locks the Staffing Estimator until you approve again. The approved version stays in Version History.', () => { startGenerate.ok = true; try { startGenerate(); } finally { startGenerate.ok = false; } }, 'Regenerate'); return; }
   const bad = validate();
   if (bad) { S.tab = 'inputs'; renderTop(); renderPage(); const el = $('#f-' + bad); el && el.focus(); toast('A few details are needed before drafting'); return; }
   generate('full');
@@ -1179,7 +1183,7 @@ function restoreVersion(v) {
   if (S.gen && S.gen.running) { toast('Wait for the current run to finish'); return; }
   snapshotVersion('Before restoring a version');
   try { S.draft = JSON.parse(v.json); } catch (e) { toast('That version could not be read'); return; }
-  S.prevJson = ''; queueDraft(); rerender(); toast('Version restored');
+  S.prevJson = ''; queueDraft(); renderTop(); rerender(); toast('Version restored');
 }
 function versionsModal() {
   const body = h('div', { class: 'd-vers' });
@@ -1247,7 +1251,7 @@ function histSync() {
 function histGo(dir) {
   const H = S.hist; if (!H || !S.draft || (S.gen && S.gen.running)) return; histSync();
   const n = H.i + dir; if (n < 0 || n >= H.st.length) return;
-  H.i = n; S.draft = JSON.parse(H.st[n]); queueDraft(); rerender(); toast(dir < 0 ? 'Undone' : 'Redone');
+  H.i = n; S.draft = JSON.parse(H.st[n]); queueDraft(); renderTop(); rerender(); toast(dir < 0 ? 'Undone' : 'Redone');
 }
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || S.tab !== 'draft' || !S.draft) return; const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
@@ -1287,9 +1291,24 @@ function rich(text) {
 }
 function rerender() { renderPage(); }
 function uturn(flip) { const ns = 'http://www.w3.org/2000/svg'; const n = document.createElementNS(ns, 'svg'); n.setAttribute('viewBox', '0 0 24 24'); n.setAttribute('aria-hidden', 'true'); if (flip) n.style.transform = 'scaleX(-1)'; const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M7.5 8H15a5 5 0 0 1 0 10h-4M10.5 4L6.5 8l4 4'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.6'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); n.appendChild(p); return n; }
+function approveDraft(d) {
+  const gaps = collectGaps(d).length;
+  askConfirm('Approving marks this solution design as final and unlocks the Staffing Estimator.' + (gaps ? ' ' + gaps + ' open gap' + (gaps > 1 ? 's are' : ' is') + ' still unanswered.' : '') + ' You can revert to draft at any time.', () => {
+    d.approved = { at: Date.now() }; onEdit(); renderTop(); rerender(); toast('Draft approved. The Staffing Estimator is unlocked.', 4000);
+  }, 'Approve');
+}
+function revertDraft(d) {
+  askConfirm('Reverting returns this to a draft and locks the Staffing Estimator again. Nothing is deleted.', () => { delete d.approved; onEdit(); renderTop(); rerender(); toast('Reverted to draft'); }, 'Revert');
+}
+function staffingView() {
+  const d = S.draft; const when = new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+  return h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Staffing Estimator'), h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '.'),
+    h('p', {}, 'The estimator will be built here next.')));
+}
 function actionMenu(busy, d) {
   const root = h('div', { class: 'mn' }); let open = false;
   const items = [
+    d.approved ? ['Revert To Draft', () => revertDraft(d)] : ['Approve Draft', () => approveDraft(d), busy], '-',
     ['Regenerate Draft', startGenerate, busy], ['Copy Formatted', () => exportGuard(d, 'Copy Anyway', () => copyFormatted(d))], ['Download HTML', () => exportGuard(d, 'Download Anyway', () => downloadHtml(d))], '-',
     ['Version History' + (S.versions.length ? ' (' + S.versions.length + ')' : ''), versionsModal, busy], [S.reviseOpen ? 'Close Revise Section' : 'Revise Section', () => { S.reviseOpen = !S.reviseOpen; rerender(); }]];
   const chev = () => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); n.setAttribute('viewBox', '0 0 20 20'); n.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M4 7l6 6 6-6'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.4'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); n.appendChild(p); return n; };
@@ -1326,7 +1345,7 @@ function reviseCard(busy) {
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn dark', disabled: busy, onclick: () => { if (!sel.value) { toast('Choose a section first'); return; } const bad = validate(); if (bad) { S.tab = 'inputs'; renderTop(); renderPage(); return; } reviseSection(sel.value, ins.value.trim()); } }, 'Apply')));
 }
 function restorePrev() {
-  try { const cur = JSON.stringify(S.draft); S.draft = JSON.parse(S.prevJson); S.prevJson = cur; queueDraft(); rerender(); toast('Restored the previous version'); } catch (e) { toast('Nothing to restore'); }
+  try { const cur = JSON.stringify(S.draft); S.draft = JSON.parse(S.prevJson); S.prevJson = cur; queueDraft(); renderTop(); rerender(); toast('Restored the previous version'); } catch (e) { toast('Nothing to restore'); }
 }
 const ui = n => S.static ? null : n;
 function delBtn(fn, label) { return S.static ? null : h('button', { class: 'x', title: 'Remove', 'aria-label': label || 'Remove', onclick: fn }, '×'); }
@@ -1831,7 +1850,7 @@ function buildDoc(d) {
   const s1 = hid(d, 's1') ? null : d.s1, s2 = hid(d, 's2') ? null : d.s2, sa = hid(d, 'sa') ? null : d.s3, so = hid(d, 'so') ? null : d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
   const when = new Date(d.generatedAt).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
   const kids = [], secs = {};
-  kids.push(h('header', { class: 'd-band d-hero' }, h('span', { class: 'd-pill' }, (d.mode === 'outline' ? 'Outline' : 'Draft') + ' · ' + when),
+  kids.push(h('header', { class: 'd-band d-hero' }, h('span', { class: 'd-pill' }, d.approved ? 'Approved · ' + new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : (d.mode === 'outline' ? 'Outline' : 'Draft') + ' · ' + when),
     h('h1', {}, ed(d, 'title', { single: true, cls: 'd-h1', ph: 'Document title' })),
     s1 ? h('div', { class: 'd-exec' }, h('div', { class: 'd-eyebrow' }, lab(d, 'exec', 'Executive Summary')), h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' }))) : null));
   const flowBlk = (s1 && !hid(d, 'flow') && (!S.static || (s1.processes || []).length)) ? (() => {
