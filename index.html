@@ -2014,6 +2014,18 @@ async function fitAnswer(d, g, answer, refs) {
   const o = await askJsonOnce(prompt); const by = new Map(A_(o.items).map(x => [S_(x.id), S_(x.text)]));
   return refs.map((r, i) => { const t = by.get(String(i)); const bad = !t || !t.trim() || gapRe(g.q).test(t); return { o: r.o, k: r.k, before: r.v, text: bad ? r.v.replace(gapRe(g.q), (m, off) => off === 0 ? answer : ' ' + answer) : t.trim(), fell: bad }; });
 }
+
+function extraRefs(d) {
+  const out = []; let n = 0; const skip = new Set(['id', 'parent', 'n', 'icon', 'type']);
+  const visit = o => { Object.keys(o).forEach(k => { const v = o[k]; if (typeof v === 'string') { if (!skip.has(k) && v.trim().length >= 25 && n < 60000) { out.push({ o, k, v }); n += v.length; } } else if (v && typeof v === 'object' && k !== 'labels') visit(v); }); };
+  [d.s1, d.s2, d.s3, d.custom, d.subs].forEach(x => x && visit(x)); return out;
+}
+async function fitExtra(d, g, answer, refs) {
+  const items = refs.map((r, i) => ({ id: String(i), text: r.v }));
+  const prompt = `You are editing a client-facing Salesforce implementation proposal for ${d.customer}. A review flagged an open question that has no marker in the text. The author has now answered it. Work the author's answer into the proposal where it belongs.\n\nOPEN QUESTION: ${g.q}\nAREA FLAGGED: ${g.loc}\nAUTHOR'S ANSWER: ${answer}\n\nBelow are the proposal's text items. Pick the one to three items where this answer belongs (the ones that state, assume or leave open what the question covers) and return each in full, revised so the answer reads naturally in place. State only what the answer says; add no new facts, numbers or commitments. Keep all other wording, line breaks, bullets, **bold** and any [GAP], [PROPOSED] or [CONFIRM] markers exactly as they are. Do not use em dashes. If no item is a fitting home, return an empty list.\n\nReturn ONLY JSON: {"items":[{"id":"0","text":"full revised text"}]}\n\nTEXTS (JSON):\n${JSON.stringify(items)}\n`;
+  const o = await askJsonOnce(prompt); const seen = new Set();
+  return A_(o.items).map(x => ({ r: refs[parseInt(S_(x.id), 10)], t: S_(x.text).trim() })).filter(x => x.r && x.t && x.t !== x.r.v && !seen.has(x.r) && seen.add(x.r)).slice(0, 4).map(x => ({ o: x.r.o, k: x.r.k, before: x.r.v, text: x.t }));
+}
 function gapRow(d, g) {
   const row = h('div', { class: 'gi' }); const show = () => {
     row.replaceChildren(h('div', { class: 'd-split' }, h('div', { style: 'flex:1' }, h('div', { class: 'loc' }, g.loc), g.q), h('button', { class: 'x', title: 'Delete this question and its [GAP] marker from the document', 'aria-label': 'Delete question', onclick: () => resolveGap(d, g, '') }, '×')),
@@ -2024,10 +2036,10 @@ function gapRow(d, g) {
     const ta = h('textarea', { rows: 2, placeholder: 'Your answer. Claude fits it into the surrounding text so it reads naturally, and you review the result before it is applied.' });
     const go = async () => {
       const a = ta.value.trim(); if (!a) { toast('Type an answer first'); return; }
-      const refs = gapRefs(d, g).filter(r => r.v.replace(gapRe(g.q), '').trim());
+      const refs = g.extra ? extraRefs(d) : gapRefs(d, g).filter(r => r.v.replace(gapRe(g.q), '').trim());
       if (!refs.length) return resolveGap(d, g, a);
       row.replaceChildren(...head(), h('p', { class: 'small muted' }, 'Claude is fitting your answer into the text…'));
-      let fit; try { fit = await fitAnswer(d, g, a, refs); } catch (e) { toast('Could not fit it automatically: ' + (e.message || 'try again') + '. Using your words as written.', 4500); return resolveGap(d, g, a); }
+      let fit; try { fit = g.extra ? await fitExtra(d, g, a, refs) : await fitAnswer(d, g, a, refs); if (g.extra && !fit.length) { toast('No fitting place found in the text. Your answer is recorded and used when you regenerate or revise.', 4500); return resolveGap(d, g, a); } } catch (e) { toast('Could not fit it automatically: ' + (e.message || 'try again') + '. Using your words as written.', 4500); return resolveGap(d, g, a); }
       preview(a, fit);
     };
     row.replaceChildren(...head(), ta, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' },
@@ -2040,7 +2052,7 @@ function gapRow(d, g) {
       ...fit.map(f => h('div', { class: 'gp' }, bx('Before', rich(f.before)), bx('After' + (f.fell ? ' (used your words as written)' : ''), rich(f.text), 'new'))),
       h('div', { class: 'row', style: 'margin-top:6px;gap:6px;flex-wrap:wrap' },
         h('button', { class: 'btn sm dark', onclick: () => resolveGap(d, g, a, fit) }, 'Apply'),
-        h('button', { class: 'btn sm', title: 'Skip the rewrite and paste your answer exactly as typed', onclick: () => resolveGap(d, g, a) }, 'Use My Words As Written'),
+        h('button', { class: 'btn sm', title: g.extra ? 'Keep the document text as it is and only record your answer' : 'Skip the rewrite and paste your answer exactly as typed', onclick: () => resolveGap(d, g, g.extra ? a : a, g.extra ? [] : undefined) }, g.extra ? 'Record Answer Only' : 'Use My Words As Written'),
         h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
   };
   show(); return row;
