@@ -823,7 +823,8 @@ async function granSearch() {
   } catch (e) { G.err = gErr(e); }
   G.busy = false; granRefresh();
 }
-function granRefresh() { const el = $('#gran-body'); if (el) el.replaceChildren(...granBody().filter(Boolean)); }
+function granRefresh() { const el = $('#gran-body'); if (!el) return; const l = el.querySelector('.gm-list'), top = l ? l.scrollTop : 0, y = window.scrollY, ae = document.activeElement, fk = ae && ae.closest && ae.closest('.gm-ck') ? [...el.querySelectorAll('.gm-ck input')].indexOf(ae) : -1;
+  el.replaceChildren(...granBody().filter(Boolean)); const n = el.querySelector('.gm-list'); if (n) n.scrollTop = top; if (window.scrollY !== y) window.scrollTo(0, y); if (fk >= 0) { const f = el.querySelectorAll('.gm-ck input')[fk]; f && f.focus({ preventScroll: true }); } }
 function granBody() {
   const G = S.gran; const rows = [...(G.results || [])]; const have = new Set(rows.map(r => r.id));
   S.files.filter(f => f.gid && !have.has(f.gid)).forEach(f => { have.add(f.gid); rows.push({ id: f.gid, title: f.gtitle || f.name, at: f.gat || '', people: f.gpeople || '', earlier: true }); });
