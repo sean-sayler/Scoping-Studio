@@ -187,6 +187,8 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .toast{position:fixed;bottom:20px;right:20px;background:var(--navy);color:#fff;border-radius:10px;padding:11px 16px;z-index:60;font-weight:600;max-width:380px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .empty{text-align:center;padding:70px 20px;color:var(--slate)}
 .empty h2{color:var(--navy);margin:0 0 6px}
+.uri{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;padding:0;border:1.5px solid var(--navy);border-radius:50%;background:#fff;color:var(--navy);cursor:pointer;transition:background .12s}
+.uri svg{width:18px;height:18px}.uri:hover:not(:disabled){background:var(--bg)}.uri:focus-visible{outline:2px solid var(--soft);outline-offset:2px}.uri:disabled{color:var(--mist);border-color:var(--mist);cursor:default}
 .mn{position:relative;display:inline-block}
 .mn-btn{display:inline-flex;align-items:center;gap:8px;height:2rem;padding:0 16px;border:1px solid var(--line);border-radius:20px;background:#fff;color:var(--navy);font:inherit;font-weight:600;font-size:13px;cursor:pointer;transition:background .12s,border-color .12s}
 .mn-btn:hover{background:var(--bg);border-color:var(--mid)}.mn-btn:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
@@ -1226,7 +1228,7 @@ function genStrip() {
 }
 /* undo / redo: snapshots of the draft */
 function histKey() { return (S.cur ? S.cur.id : '') + '|' + (S.draft ? S.draft.generatedAt : ''); }
-function histBtns() { const H = S.hist, u = $('#hist-undo'), r = $('#hist-redo'), run = !!(S.gen && S.gen.running); const cu = !!H && H.i > 0 && !run, cr = !!H && H.i < H.st.length - 1 && !run; if (u) u.hidden = !cu; if (r) r.hidden = !cr; const row = $('#hist-row'); if (row) row.hidden = !cu && !cr; }
+function histBtns() { const H = S.hist, u = $('#hist-undo'), r = $('#hist-redo'), run = !!(S.gen && S.gen.running); if (u) u.disabled = !H || H.i <= 0 || run; if (r) r.disabled = !H || H.i >= H.st.length - 1 || run; }
 function histSync() {
   const d = S.draft; if (!d) return; const j = JSON.stringify(d), k = histKey();
   if (!S.hist || S.hist.k !== k) { S.hist = { k, st: [j], i: 0 }; return histBtns(); }
@@ -1277,6 +1279,7 @@ function rich(text) {
   return f;
 }
 function rerender() { renderPage(); }
+function uturn(flip) { const ns = 'http://www.w3.org/2000/svg'; const n = document.createElementNS(ns, 'svg'); n.setAttribute('viewBox', '0 0 24 24'); n.setAttribute('aria-hidden', 'true'); if (flip) n.style.transform = 'scaleX(-1)'; const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M7.5 8H15a5 5 0 0 1 0 10h-4M10.5 4L6.5 8l4 4'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.6'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); n.appendChild(p); return n; }
 function actionMenu(busy, d) {
   const root = h('div', { class: 'mn' }); let open = false;
   const items = [
@@ -1296,10 +1299,10 @@ function draftView() {
   const d = S.draft; const g = S.gen;
   if (!d) return h('div', {}, h('div', { class: 'empty' }, h('h2', {}, 'No draft yet'), h('p', {}, 'Add notes and documents on the Inputs tab, then generate.'), h('button', { class: 'btn primary', onclick: startGenerate }, 'Generate Draft')));
   const busy = g && g.running; histSync(); setTimeout(histBtns, 0);
-  const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, actionMenu(busy, d));
-  const parts = [tb, h('div', { class: 'tbar', id: 'hist-row', hidden: true, style: 'margin-top:-6px;justify-content:flex-end' },
-    h('button', { class: 'btn sm', id: 'hist-undo', title: 'Undo the last change (Ctrl+Z)', onclick: () => histGo(-1) }, 'Undo'),
-    h('button', { class: 'btn sm', id: 'hist-redo', title: 'Redo (Ctrl+Shift+Z)', onclick: () => histGo(1) }, 'Redo'))];
+  const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, actionMenu(busy, d),
+    h('button', { class: 'uri', id: 'hist-undo', title: 'Undo the last change (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => histGo(-1) }, uturn(false)),
+    h('button', { class: 'uri', id: 'hist-redo', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', onclick: () => histGo(1) }, uturn(true)));
+  const parts = [tb];
   if (S.reviseOpen) parts.push(reviseCard(busy));
   if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Some uploaded documents were shortened so everything fit in one pass, so details from them may be missing: ' + d.trimmed.join(', ') + '. To get fuller coverage of the important ones, remove the less relevant documents on the Inputs tab and regenerate.'));
   if (d.qaStale) parts.push(h('div', { class: 'banner warn' }, 'Sections changed since the review ran. Re-run the review (Revise → Review) so gaps, conflicts and risks are current. Pillars and Out of Scope should also be checked against any changed Solution Design.'));
