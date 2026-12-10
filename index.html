@@ -198,6 +198,8 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .mn-item:hover,.mn-item:focus-visible{background:var(--bg);outline:0}.mn-item[disabled]{opacity:.45;cursor:default;background:none}
 .mn-div{border:0;border-top:1px solid var(--line);margin:4px 0}
 [hidden]{display:none!important}
+.cc-h{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none}.cc-h:focus-visible{outline:2px solid var(--soft);outline-offset:3px;border-radius:4px}
+.cc-chev{font-size:20px;line-height:1;color:var(--mid);transition:transform .15s}.cc.closed .cc-chev{transform:rotate(-90deg)}.cc.closed .cc-body{display:none}.cc.closed .cc-h{margin-bottom:0}
 .tbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
 .prow{border-radius:8px;border-left:3px solid transparent;display:flex;align-items:center}
 .prow:hover{background:rgba(255,255,255,.07)}
@@ -702,6 +704,12 @@ function readiness() {
     [docs > 0, docs ? docs + ' client document' + (docs > 1 ? 's' : '') + ' included' : 'No client documents (optional)']
   ];
 }
+function cc(key, title, ...kids) {
+  const C = S.collapsed || (S.collapsed = {}); const card = h('div', { class: 'card cc' + (C[key] ? ' closed' : '') });
+  const set = v => { C[key] = v; card.classList.toggle('closed', v); hd.setAttribute('aria-expanded', String(!v)); };
+  const hd = h('h2', { class: 'cc-h', tabindex: '0', role: 'button', 'aria-expanded': String(!C[key]), title: 'Collapse or expand', onclick: () => set(!C[key]), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(!C[key]); } } }, title, h('span', { class: 'cc-chev', 'aria-hidden': 'true' }, '⌄'));
+  card.append(hd, h('div', { class: 'cc-body' }, ...kids.filter(Boolean))); return card;
+}
 function inputsView() {
   const p = S.cur;
   const cust = h('input', { type: 'text', value: p.customer, id: 'f-customer', oninput: e => { p.customer = e.target.value; S.errs.customer = ''; $('#ptitle').textContent = p.customer || 'New project'; touchProject(); readyRefresh(); } });
@@ -740,12 +748,12 @@ function inputsView() {
         const i = h('input', { type: 'text', id: 'f-website', value: p.website || '', placeholder: 'https://www.customer.com', oninput: e => { p.website = e.target.value; sync(); touchProject(); } }); sync();
         return h('div', { class: 'w-web' }, h('label', { class: 'l', for: 'f-website' }, 'Customer website'), h('div', { class: 'row', style: 'flex-wrap:nowrap' }, i, lnk));
       })())),
-    h('div', { class: 'card' }, h('h2', {}, 'Discovery Notes'), h('p', { class: 'hint' }, 'The authoritative source. Client documents are supporting context; if they disagree with your notes, your notes win and the conflict is flagged.'),
+    cc('notes', 'Discovery Notes', h('p', { class: 'hint' }, 'The authoritative source. Client documents are supporting context; if they disagree with your notes, your notes win and the conflict is flagged.'),
       h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => nf.click(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nf.click(); } }, ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('over'); }, ondragleave: e => e.currentTarget.classList.remove('over'), ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); nf.files = e.dataTransfer.files; nf.dispatchEvent(new Event('change')); } },
         h('b', {}, 'Drop discovery notes here, or click to browse'), h('div', { class: 'small', style: 'margin-top:4px' }, 'PDF · PowerPoint · Word · Excel / CSV · text / RTF. Text is extracted in your browser and saved with the project; the original files are not stored.')), nf,
       h('div', { class: S.errs.notes ? 'field-err' : '' }, h('div', { id: 'noteslist' }), h('div', { class: 'err-msg' }, S.errs.notes || ''))),
     granolaCard(),
-    h('div', { class: 'card' }, h('h2', {}, 'Provided Documents'), h('p', { class: 'hint' }, 'RFPs, requirements decks, current-state architecture, data dictionaries, volume spreadsheets. Toggle off anything you do not want used.'), drop, input, files),
+    cc('docs', 'Provided Documents', h('p', { class: 'hint' }, 'RFPs, requirements decks, current-state architecture, data dictionaries, volume spreadsheets. Toggle off anything you do not want used.'), drop, input, files),
     h('div', { class: 'card' }, h('h2', {}, 'Draft Checklist'), ready,
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: startGenerate }, S.draft ? 'Regenerate Draft' : 'Generate Draft'),
         S.draft ? h('button', { class: 'btn', onclick: () => { S.tab = 'draft'; renderTop(); renderPage(); } }, 'View Current Draft') : null)));
@@ -853,7 +861,7 @@ function granolaCard() {
   const G = S.gran || (S.gran = { q: '', days: '0', results: null, busy: false, err: '', rowBusy: {}, pid: null });
   if (G.pid !== S.cur.id) { G.pid = S.cur.id; G.q = S.cur.customer || ''; G.touched = false; G.results = null; G.err = ''; G.rowBusy = {}; }
   if (!G.touched) G.q = S.cur.customer || '';
-  return h('div', { class: 'card' }, h('h2', {}, 'Granola Meetings'), h('p', { class: 'hint' }, 'Pull in notes and transcripts from your Granola meetings as more discovery material. Tick what to use, untick to leave it out. Ticked meetings are saved with this project and treated like your discovery notes.'),
+  return cc('gran', 'Granola Meetings', h('p', { class: 'hint' }, 'Pull in notes and transcripts from your Granola meetings as more discovery material. Tick what to use, untick to leave it out. Ticked meetings are saved with this project and treated like your discovery notes.'),
     h('div', { id: 'gran-body' }, ...granBody().filter(Boolean)));
 }
 function syncNotes() { const p = S.cur; p.notes = (p.noteFiles || []).map(f => '--- ' + f.name + ' ---\n' + f.text).join('\n\n'); }
