@@ -2001,7 +2001,7 @@ function resolveGap(d, g, answer, fitted) {
   const re = gapRe(g.q); const fn = v => v.replace(re, (m, off) => answer ? (off === 0 ? answer : ' ' + answer) : '');
   [d.s1, d.s2, d.s3, d.custom, d.subs].forEach(x => { if (x) walkStr(x, fn); });
   if (d.s4) d.s4.extra_gaps = d.s4.extra_gaps.filter(x => x.question.replace(/^\s*\[GAP:\s*|\]\s*$/g, '').trim().toLowerCase() !== g.q.toLowerCase());
-  if (answer) (d.resolved || (d.resolved = [])).push({ q: g.q, a: answer, loc: g.loc, at: Date.now() });
+  if (answer) (d.resolved || (d.resolved = [])).push({ q: g.q, a: answer, loc: g.loc, at: Date.now(), texts: (fitted || []).map(f => f.text) });
   onEdit(); rerender();
 }
 function gapRefs(d, g) {
@@ -2045,12 +2045,55 @@ function gapRow(d, g) {
   };
   show(); return row;
 }
+
+function answerRefs(d, r) {
+  const out = []; const tx = new Set(r.texts || []); const a = (r.a || '').trim();
+  const visit = o => { Object.keys(o).forEach(k => { const v = o[k]; if (typeof v === 'string') { if (tx.has(v) || (a.length > 2 && v.includes(a))) out.push({ o, k, v }); } else if (v && typeof v === 'object') visit(v); }); };
+  [d.s1, d.s2, d.s3, d.custom, d.subs].forEach(x => x && visit(x)); return out;
+}
+async function fitEdit(d, r, na, refs) {
+  const items = refs.map((x, i) => ({ id: String(i), text: x.v }));
+  const prompt = `You are editing a client-facing Salesforce implementation proposal for ${d.customer}. An open question was answered earlier and the answer was woven into the TEXTS below. The author has now CHANGED the answer. Revise each TEXT so it reflects the new answer instead of the old one, reading as polished, natural prose.\n\nQUESTION: ${r.q}\nOLD ANSWER: ${r.a}\nNEW ANSWER: ${na}\n\nRules: change only what the old answer contributed; fix grammar, tense, articles and tone around it. State only what the new answer says; add no new facts, numbers or commitments. Keep all other wording, line breaks, bullets, **bold** and any [GAP], [PROPOSED] or [CONFIRM] markers exactly as they are. Do not use em dashes.\n\nReturn ONLY JSON: {"items":[{"id":"0","text":"full revised text"}]} with one entry per input id.\n\nTEXTS (JSON):\n${JSON.stringify(items)}\n`;
+  const o = await askJsonOnce(prompt); const by = new Map(A_(o.items).map(x => [S_(x.id), S_(x.text)]));
+  return refs.map((x, i) => { const t = by.get(String(i)); const bad = !t || !t.trim(); return { o: x.o, k: x.k, before: x.v, text: bad ? x.v.replace(new RegExp(r.a.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => na) : t.trim(), fell: bad }; });
+}
+function answeredRow(d, r, i) {
+  const row = h('div', { class: 'gi' });
+  const finish = (na, fit) => { (fit || []).forEach(f => { f.o[f.k] = f.text; }); r.a = na; r.texts = (fit || []).map(f => f.text); onEdit(); rerender(); };
+  const verbatim = na => { const re = new RegExp(r.a.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'); const fit = answerRefs(d, r).filter(x => re.test(x.v)).map(x => ({ o: x.o, k: x.k, before: x.v, text: x.v.replace(re, () => na) })); const miss = answerRefs(d, r).length - fit.length; finish(na, fit); if (miss > 0) toast('Some earlier text was reworded, so it could not be swapped automatically. Check the section.', 4500); };
+  const head = () => [h('div', { class: 'loc' }, r.loc), h('b', {}, r.q)];
+  const show = () => row.replaceChildren(h('div', { class: 'loc' }, r.loc), h('b', {}, r.q), h('div', { style: 'margin-top:4px;white-space:pre-wrap' }, r.a),
+    h('div', { class: 'row', style: 'margin-top:6px;gap:6px' }, h('button', { class: 'btn sm', onclick: form }, 'Edit Answer')),
+    delBtn(() => { d.resolved.splice(i, 1); onEdit(); rerender(); }, 'Remove answered question'));
+  const form = () => {
+    const ta = h('textarea', { rows: 2 }); ta.value = r.a;
+    const go = async () => {
+      const na = ta.value.trim(); if (!na) { toast('Type an answer first'); return; }
+      if (na === r.a) return show();
+      const refs = answerRefs(d, r);
+      if (!refs.length) { r.a = na; onEdit(); rerender(); toast('Answer updated. The earlier text in the document could not be found, so check the section by hand.', 4500); return; }
+      row.replaceChildren(...head(), h('p', { class: 'small muted' }, 'Claude is updating the text…'));
+      let fit; try { fit = await fitEdit(d, r, na, refs); } catch (e) { toast('Could not fit it automatically: ' + (e.message || 'try again') + '. Using your words as written.', 4500); return verbatim(na); }
+      preview(na, fit);
+    };
+    row.replaceChildren(...head(), ta, h('div', { class: 'row', style: 'margin-top:6px;gap:6px' }, h('button', { class: 'btn sm dark', onclick: go }, 'Save Answer'), h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
+    ta.focus();
+  };
+  const preview = (na, fit) => {
+    const bx = (lab, node, cls) => h('div', { class: 'gp-box ' + (cls || '') }, h('div', { class: 'loc' }, lab), node);
+    row.replaceChildren(...head(), h('p', { class: 'small', style: 'margin:6px 0' }, 'Review how the new answer reads in the document:'),
+      ...fit.map(f => h('div', { class: 'gp' }, bx('Before', rich(f.before)), bx('After' + (f.fell ? ' (used your words as written)' : ''), rich(f.text), 'new'))),
+      h('div', { class: 'row', style: 'margin-top:6px;gap:6px;flex-wrap:wrap' }, h('button', { class: 'btn sm dark', onclick: () => finish(na, fit) }, 'Apply'),
+        h('button', { class: 'btn sm', onclick: () => verbatim(na) }, 'Use My Words As Written'), h('button', { class: 'btn sm', onclick: show }, 'Cancel')));
+  };
+  show(); return row;
+}
 function wrapup(d) {
   const gaps = collectGaps(d); const s4 = d.s4;
   const blocks = [h('div', { class: 'card wrap' }, h('div', { class: 'row' }, h('h3', {}, '1 · Open Gaps (' + gaps.length + ')'), ),
     gaps.length ? h('div', { class: 'grow' }, gaps.map(g => gapRow(d, g))) : h('p', { class: 'muted' }, 'No open gaps. Answer or delete a gap here, or edit its text above; it drops off this list.'))];
-  if ((d.resolved || []).length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Answered Questions (' + d.resolved.length + ')'), h('p', { class: 'small muted' }, 'Kept as a record because the answers can change level of effort. They are also given to Claude when you regenerate or revise.'),
-    h('div', { class: 'grow' }, d.resolved.map((r, i) => h('div', { class: 'gi' }, h('div', { class: 'loc' }, r.loc), h('b', {}, r.q), h('div', { style: 'margin-top:4px' }, ed(r, 'a', { ph: 'Answer' })), delBtn(() => { d.resolved.splice(i, 1); onEdit(); rerender(); }, 'Remove answered question'))))));
+  if ((d.resolved || []).length) blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, 'Answered Questions (' + d.resolved.length + ')'), h('p', { class: 'small muted' }, 'Kept as a record because the answers can change level of effort. Edit an answer and Claude updates the document text to match. The answers are also given to Claude when you regenerate or revise.'),
+    h('div', { class: 'grow' }, d.resolved.map((r, i) => answeredRow(d, r, i)))));
   if (s4) {
     blocks.push(h('div', { class: 'card wrap' }, h('h3', {}, '2 · Identified Conflicts (' + s4.conflicts.filter(x => !x.resolved).length + ')'),
       reviewList(d, 'conflicts', s4.conflicts, c => [h('b', {}, c.issue), h('div', {}, c.detail)], 'No conflicts found between your notes, the client documents and the draft.', 'gi')));
