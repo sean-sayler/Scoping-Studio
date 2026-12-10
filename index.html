@@ -52,7 +52,11 @@ main{min-width:0}
 .est-tile{background:var(--bg);border-radius:10px;padding:12px 14px}.est-tile .k{font-size:11.5px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}.est-tile .v{font-size:22px;font-weight:800;color:var(--navy)}.est-tile .s{font-size:12px;color:var(--slate)}
 .est-ul{margin:6px 0 0;padding-left:20px}.est-ul li{margin:3px 0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
-.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.sx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sx-head h2{margin:0}.sx-btns{display:flex;gap:10px;flex-wrap:wrap}.sx-head .mn-btn{text-decoration:none}.sx-warn{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sx-meta{margin:10px 0 12px}.sx-name{font-weight:600;color:var(--navy);overflow-wrap:anywhere}.sx-tab{font-size:12.5px;color:var(--slate);margin-top:2px}.sx-pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.4}.sx-ok{background:#eef5f9;color:var(--navy)}.sx-bad{background:#fff7f2;color:#9a3412;border:1px solid #f0c9b3}.sx-chg{margin-top:12px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-cell{font:inherit;color:inherit;width:100%;box-sizing:border-box;border:1px solid transparent;background:transparent;border-radius:6px;padding:4px 6px;min-height:30px}.est-cell:hover{border-color:var(--line)}.est-cell:focus{border-color:var(--soft);background:#fff;outline:2px solid var(--soft);outline-offset:0}.est-cell.est-hrs{width:84px}.est-area{resize:none;overflow:hidden;line-height:1.4}select.est-cell{cursor:pointer}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
+.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.sx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sx-head h2{margin:0}.sx-btns{display:flex;gap:10px;flex-wrap:wrap}.sx-head .mn-btn{text-decoration:none}.sx-warn{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sx-meta{margin:10px 0 12px}.sx-name{font-weight:600;color:var(--navy);overflow-wrap:anywhere}.sx-tab{font-size:12.5px;color:var(--slate);margin-top:2px}.sx-pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.4}.sx-ok{background:#eef5f9;color:var(--navy)}.sx-bad{background:#fff7f2;color:#9a3412;border:1px solid #f0c9b3}.sx-chg{margin-top:12px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-cell{font:inherit;color:inherit;width:100%;box-sizing:border-box;border:1px solid transparent;background:transparent;border-radius:6px;padding:4px 6px;min-height:30px}.est-cell:hover{border-color:var(--line)}.est-cell:focus{border-color:var(--soft);background:#fff;outline:2px solid var(--soft);outline-offset:0}.est-cell.est-hrs{width:84px}
+.est-view{padding:4px 6px;border:1px solid transparent;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;cursor:text;min-height:30px;box-sizing:border-box}
+.est-view.est-nw{white-space:nowrap;overflow-wrap:normal}
+.est-view:hover{background:var(--bg2,#F0F3F6)}
+.est-view:focus{outline:2px solid var(--soft);outline-offset:0}.est-area{resize:none;overflow:hidden;line-height:1.4}select.est-cell{cursor:pointer}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1622,12 +1626,34 @@ async function replanStaffing(d) {
   try { E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); E.gap = null; E.at = Date.now(); st.step = 'Updating the staffing sheet…'; const sx = await exportSafe(d, t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }); estSave(); toast(sx ? 'Staffing plan rebuilt, but the sheet could not be updated.' : 'Staffing plan rebuilt and added to the sheet'); } catch (e) { st.err = estErrMsg(e); } finally { st.busy = false; renderPage(); }
 }
 /* in-line editable work-item cells: click into a cell and type; changes save on leaving the cell */
-function itemSel(i, k, opts, refresh) { const n = h('select', { class: 'est-cell', 'aria-label': k + ' for ' + i.title }, opts.map(o => h('option', { value: o }, o))); n.value = i[k]; n.addEventListener('change', () => { i[k] = n.value; estSave(); estSummaryRefresh(); }); return n; }
-function itemTxt(i, k, area) { const n = h(area ? 'textarea' : 'input', area ? { class: 'est-cell est-area', rows: 1, 'aria-label': k + ' for ' + i.title } : { type: 'text', class: 'est-cell', 'aria-label': k + ' for ' + i.title }); n.value = i[k] || '';
-  const fit = () => { if (area) { n.style.height = 'auto'; n.style.height = n.scrollHeight + 'px'; } }; n.addEventListener('input', fit); setTimeout(fit, 0);
-  n.addEventListener('change', () => { const v = n.value.trim(); if (k === 'title' && !v) { n.value = i.title; return; } i[k] = v; estSave(); }); return n; }
-function itemHrs(i) { const n = h('input', { type: 'number', min: '0', step: '5', class: 'est-cell est-hrs', value: String(i.hours), 'aria-label': 'Hours for ' + i.title });
-  n.addEventListener('change', () => { i.hours = nInt(n.value) ? n5(n.value) : 0; n.value = String(i.hours); estSave(); estSummaryRefresh(); }); return n; }
+function itemCell(i, k, kind, opts) {
+  const lab = k + ' for ' + i.title;
+  const view = h('div', { class: 'est-view' + (kind !== 'txt' ? ' est-nw' : ''), tabindex: '0', role: 'button', 'aria-label': 'Edit ' + lab });
+  const show = () => { view.textContent = String(i[k] == null ? '' : i[k]); };
+  const edit = () => {
+    let n;
+    if (kind === 'sel') { n = h('select', { class: 'est-cell', 'aria-label': lab }, opts.map(o => h('option', { value: o }, o))); n.value = i[k]; }
+    else if (kind === 'num') n = h('input', { type: 'number', min: '0', step: '5', class: 'est-cell est-hrs', 'aria-label': lab, value: String(i[k]) });
+    else { n = h('textarea', { class: 'est-cell est-area', rows: 1, 'aria-label': lab }); n.value = i[k] || ''; }
+    const fit = () => { if (kind === 'txt') { n.style.height = 'auto'; n.style.height = n.scrollHeight + 'px'; } };
+    let done = false;
+    const commit = () => {
+      if (done) return; done = true;
+      if (kind === 'sel') i[k] = n.value;
+      else if (kind === 'num') i[k] = nInt(n.value) ? n5(n.value) : 0;
+      else { const v = n.value.trim(); if (!(k === 'title' && !v)) i[k] = v; }
+      estSave(); show(); n.replaceWith(view);
+      if (k === 'hours' || k === 'category' || k === 'size') estSummaryRefresh();
+    };
+    n.addEventListener('blur', commit);
+    n.addEventListener('keydown', e => { if (e.key === 'Escape') { done = true; n.replaceWith(view); } else if (e.key === 'Enter' && kind !== 'txt') { e.preventDefault(); n.blur(); } });
+    if (kind === 'txt') n.addEventListener('input', fit);
+    view.replaceWith(n); fit(); n.focus();
+  };
+  view.addEventListener('click', edit);
+  view.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); edit(); } });
+  show(); return view;
+}
 function estSummaryRefresh() { const w = $('#est-live'); if (w && S.draft && S.draft.est) w.replaceChildren(...estResults(S.draft, S.draft.est, true)); }
 function estDocLinks(E, i) {
   const L = A_(E.docs && E.docs.list); const hit = A_(i.docs).map(id => L.find(x => x.id === id)).filter(Boolean); if (!hit.length) return null;
@@ -1680,10 +1706,10 @@ function estResults(d, E, live) {
     h('tbody', {}, M.phases.filter(p => p.weeks).map(p => h('tr', {}, h('td', {}, p.key === 'sprints' ? 'Sprints 1 to ' + T.sprints : p.name), h('td', {}, PGROUP[p.group]), h('td', {}, p.weeks > 1 ? 'Week ' + p.start + ' to ' + p.end : 'Week ' + p.start), h('td', {}, E.inputs.start ? fmtD(addWeeks(E.inputs.start, p.start - 1)) : ''))))))));
   const catT = {}; E.items.forEach(i => { catT[i.category] = (catT[i.category] || 0) + i.hours; });
   out.push(cc('est-items', 'Work-Item Breakdown (' + E.items.length + ')', h('p', { class: 'hint' }, 'Sizes and hours are Claude\'s judgment from the Solution Design and project documents, checked against Salesforce Help where it covers the capability (linked under each reason). Where the docs are silent, Claude used its platform knowledge. ' + (E.sheet ? 'The staffing sheet is the authority for the team and hours.' : 'Click into any cell to edit it. Hours move in steps of 5.')),
-    h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Category', 'Work item', 'Size', 'Hours', 'Reason', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, ICATS.flatMap(c => E.items.filter(i => i.category === c)).map(i => h('tr', {}, h('td', {}, itemSel(i, 'category', ICATS, true)), h('td', {}, itemTxt(i, 'title', false)), h('td', {}, itemSel(i, 'size', ['S', 'M', 'L'], false)),
-        h('td', {}, itemHrs(i)),
-        h('td', { class: 'small' }, itemTxt(i, 'reason', true), estDocLinks(E, i)), h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove work item', onclick: () => { E.items.splice(E.items.indexOf(i), 1); estSave(); renderPage(); } }, '×'))))))),
+    h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Category', 'Item', 'Size', 'Hours', 'Reason', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, ICATS.flatMap(c => E.items.filter(i => i.category === c)).map(i => h('tr', {}, h('td', {}, itemCell(i, 'category', 'sel', ICATS)), h('td', {}, itemCell(i, 'title', 'txt')), h('td', {}, itemCell(i, 'size', 'sel', ['S', 'M', 'L'])),
+        h('td', {}, itemCell(i, 'hours', 'num')),
+        h('td', { class: 'small' }, itemCell(i, 'reason', 'txt'), estDocLinks(E, i)), h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove work item', onclick: () => { E.items.splice(E.items.indexOf(i), 1); estSave(); renderPage(); } }, '×'))))))),
     h('p', { class: 'small muted', style: 'margin-top:8px' }, ICATS.filter(c => catT[c]).map(c => c + ' ' + catT[c].toLocaleString()).join(' · ') + ' · Total ' + T.itemHrs.toLocaleString() + ' hrs')));
   const N = E.notes || {}; const lst = (t, a, f) => a.length ? [h('h4', { class: 'est-h' }, t), h('ul', { class: 'est-ul' }, a.map(f))] : [];
   out.push(cc('est-notes', 'Assumptions, TBDs and Variances', h('p', { class: 'hint' }, 'For you to resolve. These are not written to the sheet.'),
