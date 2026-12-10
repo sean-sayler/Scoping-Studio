@@ -1598,7 +1598,7 @@ function staffingView() {
   const when = new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
   const busy = !!st.busy;
   const inp = cc('est-in', 'Estimate Inputs', h('p', { class: 'hint' }, 'Based on the solution design approved on ' + when + '. The start date is the only required input; nothing is guessed if it is missing.'),
-    est2(estField(E, 'start', 'Project start date (required)', { type: 'date' }), h('div', {}, h('label', { class: 'l' }, 'Products / clouds in scope'), h('div', { class: 'est-known' }, S.cur.impl || 'Not set. Add it under Project Details on the Inputs tab.'), h('div', { class: 'small muted' }, 'From Project Details and the approved design.')),
+    est2(estField(E, 'start', 'Project start date (required)', { type: 'date' }),
       estField(E, 'folder', 'Google Drive folder for the estimate', { hint: 'Used when the Google Sheet export is added. Not needed for the in-app estimate.', ph: 'Folder link or name' })),
     h('h4', { class: 'est-h' }, 'Optional'),
     est2(estField(E, 'target', 'Target go-live', { type: 'date' }), estField(E, 'budget', 'Budget cap (USD)', { ph: 'e.g. 1,500,000' }), estField(E, 'personas', 'User personas', { ph: 'Number or list' }),
