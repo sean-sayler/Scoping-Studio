@@ -52,7 +52,7 @@ main{min-width:0}
 .est-tile{background:var(--bg);border-radius:10px;padding:12px 14px}.est-tile .k{font-size:11.5px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}.est-tile .v{font-size:22px;font-weight:800;color:var(--navy)}.est-tile .s{font-size:12px;color:var(--slate)}
 .est-ul{margin:6px 0 0;padding-left:20px}.est-ul li{margin:3px 0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
-.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
+.est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.sx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sx-head h2{margin:0}.sx-head .mn-btn{text-decoration:none}.sx-meta{margin:10px 0 12px}.sx-name{font-weight:600;color:var(--navy);overflow-wrap:anywhere}.sx-tab{font-size:12.5px;color:var(--slate);margin-top:2px}.sx-pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.4}.sx-ok{background:#eef5f9;color:var(--navy)}.sx-bad{background:#fff7f2;color:#9a3412;border:1px solid #f0c9b3}.sx-chg{margin-top:12px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-gap{border-left:4px solid var(--orange)}.bad{color:#9a3412;font-weight:700}
 .tab.locked{opacity:.45;cursor:not-allowed}
 .tab.on{color:var(--navy);border-bottom-color:var(--navy);font-weight:700}
 .page{padding:26px 32px 80px;max-width:1120px}
@@ -1341,11 +1341,13 @@ function estErrMsg(e, who) {
 }
 async function loadRates() {
   const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
-  const r = await mcp.callTool('Google Sheets', 'get_values', { spreadsheetId: RC_SHEET, range: "'Rate Card'!A1:C200" }, { cache: { staleTime: 0, gcTime: 60000, refresh: true } });
+  /* grid data carries the exact rate (e.g. 276.92), not the rounded text shown in the sheet */
+  const r = await mcp.callTool('Google Sheets', 'get_spreadsheet', { spreadsheetId: RC_SHEET, ranges: ["'Rate Card'!A1:C200"], includeGridData: true, fields: ['sheets.data.rowData.values.effectiveValue'] }, { cache: { staleTime: 0, gcTime: 60000, refresh: true } });
   let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } }
   if (!p) { try { p = JSON.parse(gText(r)); } catch (e) { p = null; } }
-  const vals = A_(p && (p.values || (p.content && p.content.values)));
-  const rows = vals.slice(1).map(x => ({ loc: S_(x[0]).trim(), role: S_(x[1]).trim(), rate: parseFloat(S_(x[2]).replace(/[$,\s]/g, '')) })).filter(x => x.loc && x.role && isFinite(x.rate));
+  const c = (p && p.content) || p || {}; const data = A_(A_(c.sheets)[0] && A_(c.sheets)[0].data)[0] || {};
+  const ev = (row, i) => { const x = A_(row.values)[i]; return x && x.effectiveValue || {}; };
+  const rows = A_(data.rowData).slice(1).map(x => ({ loc: S_(ev(x, 0).stringValue).trim(), role: S_(ev(x, 1).stringValue).trim(), rate: Number(ev(x, 2).numberValue) })).filter(x => x.loc && x.role && isFinite(x.rate) && x.rate > 0);
   if (!rows.length) throw new Error('The Rate Card tab came back empty. Check the template sheet.');
   return rows;
 }
@@ -1756,10 +1758,11 @@ async function exportRetry(d) {
 function sheetCard(d, E) {
   const I = E.sheetInfo; if (!I && !E.sheet) return null;
   if (I && I.err) return h('div', { class: 'card est-warn', role: 'alert' }, h('h2', {}, 'Staffing Sheet Not Created'), h('p', { style: 'margin:0 0 8px' }, I.err), h('p', { class: 'small', style: 'margin:0 0 10px' }, 'The estimate below is complete. The staffing sheet is how the plan is reviewed and adjusted, so retry before sharing it.'), h('button', { class: 'btn sm', onclick: () => exportRetry(d) }, 'Retry Staffing Sheet'));
-  const kids = [h('h2', {}, 'Staffing Sheet'), h('p', { style: 'margin:0 0 6px' }, h('a', { href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer', style: 'font-weight:700' }, 'Open ' + E.sheet.name + ' ↗'), ' · tab ' + (I && I.tab || E.sheet.tabs[E.sheet.tabs.length - 1].title))];
-  if (I) kids.push(I.ok ? h('p', { class: 'small', style: 'margin:0' }, '✓ Sheet totals match this estimate: ' + I.hours.toLocaleString() + ' hrs, ' + usd(I.cost) + '.') : h('p', { class: 'small bad', style: 'margin:0' }, '! The sheet shows ' + I.hours.toLocaleString() + ' hrs and ' + usd(I.cost) + ', which differs from this estimate. Check the Rate Card tab in the sheet.'));
-  if (I && I.prev) kids.push(I.changes.length ? h('div', {}, h('h4', { class: 'est-h' }, 'Changes from ' + I.prev), h('ul', { class: 'est-ul' }, I.changes.map(x => h('li', {}, x)))) : h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'No changes from ' + I.prev + '.'));
-  kids.push(h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Each new estimate adds a revision tab to this same sheet; earlier tabs are not changed.'));
+  const last = E.sheet.tabs[E.sheet.tabs.length - 1], kids = [
+    h('div', { class: 'sx-head' }, h('h2', {}, 'Staffing Sheet'), h('a', { class: 'mn-btn', href: E.sheet.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open Sheet ↗')),
+    h('div', { class: 'sx-meta' }, h('div', { class: 'sx-name' }, E.sheet.name), h('div', { class: 'sx-tab' }, 'Current tab: ' + (I && I.tab || last.title) + (E.sheet.tabs.length > 1 ? ' · ' + E.sheet.tabs.length + ' versions in this sheet' : '')))];
+  if (I) kids.push(h('div', {}, I.ok ? h('span', { class: 'sx-pill sx-ok' }, '✓ Totals match this estimate · ' + I.hours.toLocaleString() + ' hrs · ' + usd(I.cost)) : h('span', { class: 'sx-pill sx-bad' }, '! Sheet shows ' + I.hours.toLocaleString() + ' hrs · ' + usd(I.cost) + ', which differs from this estimate. Check the Rate Card tab.')));
+  if (I && I.prev) kids.push(I.changes.length ? h('div', { class: 'sx-chg' }, h('h4', { class: 'est-h' }, 'Changes from ' + I.prev), h('ul', { class: 'est-ul' }, I.changes.map(x => h('li', {}, x)))) : h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'No changes from ' + I.prev + '.'));
   return h('div', { class: 'card' }, ...kids);
 }
 function staffingView() {
