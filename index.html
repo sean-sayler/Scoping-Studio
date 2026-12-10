@@ -271,9 +271,6 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .d-hero .lede{font-size:17px;max-width:74ch;color:#fff}
 .d-hero .ed:hover{background:rgba(255,255,255,.1)}
 .d-route{display:none}
-.d-mockwrap{overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff;margin:10px 0}
-.d-mockwrap iframe{border:0;transform-origin:0 0;display:block;background:#fff}
-.d-mockimg{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;margin:10px 0;display:block}
 .d-mockempty{border:1px dashed var(--mid);border-radius:6px;background:var(--tint);color:var(--muted);font-size:13px;padding:34px 12px;text-align:center;margin:10px 0}
 .d-mockctl{margin-top:10px;display:grid;gap:8px}
 .d-mockctl .row{display:flex;gap:8px;flex-wrap:wrap}
@@ -487,7 +484,6 @@ class DbStore {
   saveVersion(v) { return this.col('versions').doc(v.id).set(clone(v)); }
   deleteVersion(id) { return this.col('versions').doc(id).delete(); }
   listMocks(pid) { return this.all(this.col('mocks').where('pid', '==', pid)); }
-  saveMock(m) { return this.col('mocks').doc(m.id).set(clone(m)); }
   deleteMock(id) { return this.col('mocks').doc(id).delete(); }
   saveFile(f) { return this.col('files').doc(f.id).set(clone(f)); }
   deleteFile(id) { return this.col('files').doc(id).delete(); }
@@ -505,7 +501,6 @@ class LocalStore {
   async saveVersion(v) { const a = this.rd('versions:' + v.pid, []).filter(x => x.id !== v.id); a.push(clone(v)); this.wr('versions:' + v.pid, a); }
   async deleteVersion(id, pid) { pid = pid || S.cur?.id; this.wr('versions:' + pid, this.rd('versions:' + pid, []).filter(x => x.id !== id)); }
   async listMocks(pid) { return this.rd('mocks:' + pid, []); }
-  async saveMock(m) { const a = this.rd('mocks:' + m.pid, []).filter(x => x.id !== m.id); a.push(clone(m)); this.wr('mocks:' + m.pid, a); }
   async deleteMock(id, pid) { pid = pid || S.cur?.id; this.wr('mocks:' + pid, this.rd('mocks:' + pid, []).filter(x => x.id !== id)); }
   async saveFile(f) { const a = this.rd('files:' + f.pid, []).filter(x => x.id !== f.id); a.push(clone(f)); this.wr('files:' + f.pid, a); }
   async deleteFile(id, pid) { pid = pid || S.cur?.id; this.wr('files:' + pid, this.rd('files:' + pid, []).filter(x => x.id !== id)); }
@@ -569,12 +564,11 @@ async function init() {
 async function openProject(id) {
   if (S.cur) await flush();
   const p = S.projects.find(x => x.id === id); if (!p) return;
-  S.cur = p; S.files = []; S.mocks = {}; S.versions = []; S.selStep = {}; S.mockBusy = new Set(); S.procBusy = new Set(); S.lucidBusy = new Set(); S.lucidImg = {}; S.lucidErr = {}; S.lucidSynced = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
+  S.cur = p; S.files = []; S.versions = []; S.selStep = {}; S.procBusy = new Set(); S.lucidBusy = new Set(); S.lucidImg = {}; S.lucidErr = {}; S.lucidSynced = new Set(); S.draft = null; S.prevJson = ''; S.errs = {}; S.gen = null; S.openP = new Set([0]);
   try { localStorage.setItem('ss:last', id); } catch (e) {}
   S.loading = true; render();
   try {
     S.files = (await S.store.listFiles(id)).sort((a, b) => a.added - b.added);
-    try { (await S.store.listMocks(id)).forEach(m => { S.mocks[m.id] = m.img; }); } catch (e) {}
     try { S.versions = (await S.store.listVersions(id)).sort((a, b) => b.created - a.created); } catch (e) {}
     const dd = await S.store.getDraft(id);
     if (dd && dd.json) { S.draft = JSON.parse(dd.json); S.prevJson = dd.prev || '';
@@ -619,7 +613,7 @@ function deleteProjectModal(p) {
 }
 async function exportBackup() {
   const p = S.cur;
-  await saveDownload((p.customer || 'project').replace(/[^\w-]+/g, '_') + '-scoping-backup.json', JSON.stringify({ app: 'scoping-studio', v: 1, project: p, files: S.files, draft: S.draft, mocks: S.mocks, versions: S.versions }, null, 1), 'application/json');
+  await saveDownload((p.customer || 'project').replace(/[^\w-]+/g, '_') + '-scoping-backup.json', JSON.stringify({ app: 'scoping-studio', v: 1, project: p, files: S.files, draft: S.draft, versions: S.versions }, null, 1), 'application/json');
 }
 function importBackup(file) {
   file.text().then(async t => {
@@ -627,7 +621,6 @@ function importBackup(file) {
     const pid = uid(); const p = { ...o.project, id: pid, updated: Date.now(), customer: o.project.customer + ' (imported)' };
     S.projects.unshift(p); await S.store.saveProject(p);
     for (const f of o.files || []) await S.store.saveFile({ ...f, id: uid(), pid });
-    if (o.draft && o.draft.s1) for (const m of o.draft.s1.mockups || []) { const old = m.id; m.id = uid(); if (old && o.mocks && o.mocks[old]) await S.store.saveMock({ id: m.id, pid, img: o.mocks[old] }); }
     for (const v of o.versions || []) await S.store.saveVersion({ ...v, id: uid(), pid });
     if (o.draft) await S.store.saveDraft(pid, { pid, json: JSON.stringify(o.draft), prev: '', updated: Date.now() });
     await openProject(pid); toast('Backup imported');
@@ -1103,7 +1096,7 @@ Instruction: ${instr}
 }
 
 /* ============ normalizers ============ */
-function norm1(o) { return { glossary: A_(o.glossary).map(g => ({ term: S_(g.term), note: S_(g.note) })), summary: T_(o.summary), key_facts: A_(o.key_facts).map(f => ({ value: S_(f.value), label: S_(f.label) })).filter(f => f.value.trim()), mockups: A_(o.mockups).map(m => ({ id: uid(), title: S_(m.title), description: T_(m.description) })).filter(m => m.title.trim()), capabilities: T_(o.capabilities), data_model: T_(o.data_model), integrations: T_(o.integrations),
+function norm1(o) { return { glossary: A_(o.glossary).map(g => ({ term: S_(g.term), note: S_(g.note) })), summary: T_(o.summary), key_facts: A_(o.key_facts).map(f => ({ value: S_(f.value), label: S_(f.label) })).filter(f => f.value.trim()), capabilities: T_(o.capabilities), data_model: T_(o.data_model), integrations: T_(o.integrations),
   data_flows: A_(o.data_flows).map(f => ({ from: S_(f.from), to: S_(f.to), data: S_(f.data), mechanism: S_(f.mechanism) })), design_points: A_(o.design_points).map(x => ({ point: S_(x.point), rationale: S_(x.rationale) })),
   architecture: { mermaid: '', description: '' } }; }
 function norm2(o) { return { pillars: A_(o.pillars).map((p, i) => ({ n: i + 1, title: S_(p.title), description: S_(p.description), traces_to: S_(p.traces_to), tiles: A_(p.tiles).map(S_), gaps: A_(p.gaps).map(S_) })) }; }
@@ -1379,7 +1372,7 @@ function insertSub(d, u, parent, afterSub) {
 }
 const CARD_F = { cap: 'capabilities', dm: 'data_model', int: 'integrations' };
 function ensureTop(d, k) {
-  if (k === 's1' && !d.s1) d.s1 = { glossary: [], summary: '', key_facts: [], capabilities: '', data_model: '', integrations: '', data_flows: [], design_points: [], mockups: [], processes: [] };
+  if (k === 's1' && !d.s1) d.s1 = { glossary: [], summary: '', key_facts: [], capabilities: '', data_model: '', integrations: '', data_flows: [], design_points: [], processes: [] };
   if (k === 's2' && !d.s2) d.s2 = { pillars: [] };
   if ((k === 'sa' || k === 'so') && !d.s3) d.s3 = { assumptions: [], out_of_scope: [], labels: {} };
 }
@@ -1387,14 +1380,14 @@ function hasContent(d, k) {
   const s1 = d.s1, s3 = d.s3;
   if (k === 's1') return !!s1; if (k === 's2') return !!(d.s2 && d.s2.pillars.length); if (k === 'sa') return !!(s3 && s3.assumptions.length); if (k === 'so') return !!(s3 && s3.out_of_scope.length);
   if (!s1) return false; if (CARD_F[k]) return !!S_(s1[CARD_F[k]]).trim();
-  return k === 'flows' ? s1.data_flows.length > 0 : k === 'flow' ? (s1.processes || []).length > 0 : k === 'dp' ? s1.design_points.length > 0 : (s1.mockups || []).length > 0;
+  return k === 'flows' ? s1.data_flows.length > 0 : k === 'flow' ? (s1.processes || []).length > 0 : k === 'dp' ? s1.design_points.length > 0 : false;
 }
 function blankOf(d, k) {
   ensureTop(d, k); const s1 = d.s1;
-  if (k === 's1') { ['capabilities', 'data_model', 'integrations'].forEach(f => s1[f] = ''); s1.data_flows = []; s1.design_points = []; s1.mockups = []; s1.processes = []; d.subs = (d.subs || []).filter(u => u.parent !== 's1'); s1.order = null; }
+  if (k === 's1') { ['capabilities', 'data_model', 'integrations'].forEach(f => s1[f] = ''); s1.data_flows = []; s1.design_points = []; s1.processes = []; d.subs = (d.subs || []).filter(u => u.parent !== 's1'); s1.order = null; }
   else if (k === 's2') { d.s2.pillars = []; }
   else if (k === 'sa') d.s3.assumptions = []; else if (k === 'so') d.s3.out_of_scope = [];
-  else if (CARD_F[k]) s1[CARD_F[k]] = ''; else if (k === 'flows') s1.data_flows = []; else if (k === 'flow') s1.processes = []; else if (k === 'dp') s1.design_points = []; else if (k === 'mock') s1.mockups = [];
+  else if (CARD_F[k]) s1[CARD_F[k]] = ''; else if (k === 'flows') s1.data_flows = []; else if (k === 'flow') s1.processes = []; else if (k === 'dp') s1.design_points = [];
   if (k === 's2' || k === 'sa' || k === 'so') d.subs = (d.subs || []).filter(u => u.parent !== k);
 }
 function missingStd(d, includeSubs) {
@@ -1456,120 +1449,6 @@ function customSec(d, c, i) {
     ed(c, 'body', { ph: 'Click to add text. Use "- " at the start of a line for bullets.' }), ...subsFor(d, 'c' + c.id));
 }
 function scrollToId(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-
-/* ============ mock ups ============ */
-const DS = {
-  slds: { name: 'Salesforce Lightning (SLDS)', spec: "Salesforce Lightning Design System. Font: 'Salesforce Sans', -apple-system, 'Segoe UI', Arial, sans-serif; base 13px/1.5. Colors: text #181818, secondary text #444444, brand blue #0176D3 (dark #014486), success #2E844A, warning #DD7A01, error #BA0517, page background #F3F3F3, card #FFFFFF with 1px #E5E5E5 border, 0.25rem radius and shadow 0 2px 2px rgba(0,0,0,.1). Layout: 3rem global header (white, bottom border, app launcher grid icon, app name, search box); navigation bar with tabs and a 3px #0176D3 underline on the active tab; record page header with a rounded-square object icon tile, object label, record title, and a row of highlight fields; actions as buttons (neutral: white with #C9C9C9 border and brand text; brand: filled #0176D3 with white text; 32px high, 0.25rem radius); path/stage component with chevron steps; related lists as cards with a header, count and compact tables; badges as small rounded pills; spacing multiples of 0.25rem (commonly 0.75rem and 1rem)." },
-  torrent: { name: 'Torrent Consulting brand', spec: "Torrent Consulting brand. Font: Montserrat, 'Segoe UI', Arial, sans-serif. Colors: navy #13294B for headers and primary surfaces, soft blue #77B0CC for accents, slate #32556C, mid blue #568CA8, mist #C5CFD7, background #F0F3F6, white #FFFFFF, orange #DC6732 only for one call-to-action or highlight (never a background fill). Clean, professional, restrained; 8px radius cards with 1px #C5CFD7 borders." },
-  custom: { name: 'Custom design system', spec: '' }
-};
-const MOCK_W = 960, MOCK_H = 600;
-function sanitizeMock(html) {
-  let x = S_(html).replace(/^[\s\S]*?```(?:html)?\s*\n/i, m => /```/.test(m) ? '' : m).replace(/```[\s\S]*$/, '');
-  x = x.replace(/<(script|iframe|object|embed|link|meta|base|form|audio|video)\b[\s\S]*?(<\/\1>|\/>|>)/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:/gi, '').replace(/@import[^;]*;/gi, '').replace(/url\(\s*['"]?\s*(https?:)?\/\/[^)]*\)/gi, 'none').replace(/\s(src|href)\s*=\s*("\s*https?:[^"]*"|'\s*https?:[^']*')/gi, '');
-  const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">';
-  if (/<head[^>]*>/i.test(x)) return x.replace(/<head[^>]*>/i, m => m + csp);
-  if (/<html[^>]*>/i.test(x)) return x.replace(/<html[^>]*>/i, m => m + '<head>' + csp + '</head>');
-  return '<!DOCTYPE html><html><head><meta charset="utf-8">' + csp + '</head><body style="margin:0">' + x + '</body></html>';
-}
-function fitMocks() { document.querySelectorAll('.d-mockwrap').forEach(w => { const k = Math.min(1, w.clientWidth / MOCK_W); const i = w.firstElementChild; if (i && i.tagName === 'IFRAME') { i.style.transform = 'scale(' + k + ')'; w.style.height = Math.round(MOCK_H * k) + 'px'; } }); }
-window.addEventListener('resize', fitMocks);
-function fileToJpeg(file) {
-  return new Promise((res, rej) => { const url = URL.createObjectURL(file); const im = new Image();
-    im.onload = () => { const k = Math.min(1, 1400 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      let q = 0.82, out = c.toDataURL('image/jpeg', q); while (out.length > 700000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); } res(out); };
-    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('That file could not be read as an image')); }; im.src = url; });
-}
-function mockPrompt(d, m) {
-  const s1 = d.s1, key = m.ds || 'slds', ds = DS[key] || DS.slds, spec = key === 'custom' ? (m.ds_notes || '').trim() : ds.spec;
-  return `You are designing a client-facing UI mock up for a Salesforce proposal. Customer: ${d.customer}. Salesforce implementation: ${d.impl}.
-Return ONE self-contained HTML document and nothing else (no markdown fences, no commentary).
-Hard rules: no JavaScript, no external fonts, images, scripts or links; use inline CSS in a <style> block, and inline SVG for icons. The page must render at exactly ${MOCK_W}px wide and ${MOCK_H}px high (body margin 0; overflow hidden). Show one screen only.
-Content rules: use the customer's terminology from the context below. Any sample records, names or numbers must be obviously illustrative, and a small footer line must read "Illustrative mock up. Sample data." Do not invent integrations, objects or capabilities that are not in the context.
-DESIGN SYSTEM (${ds.name}): ${spec || 'No design notes were provided. Use clean, neutral enterprise styling.'}
-MOCK UP TO BUILD: ${m.title}
-What it shows: ${m.description || '(not described; infer from the title and context)'}
-${m.direction ? 'Direction from the author: ' + m.direction : ''}
-CONTEXT (from the proposal draft):
-Summary: ${s1.summary}
-Capabilities: ${s1.capabilities}
-Data model: ${s1.data_model}
-Integrations: ${s1.integrations}
-Terminology: ${s1.glossary.map(g => g.term).join(', ')}`;
-}
-async function generateMock(d, m) {
-  if (S.mockBusy.has(m.id)) return; S.mockBusy.add(m.id); rerender();
-  try {
-    const sample = await getSample();
-    const out = await sample(mockPrompt(d, m), { modelTier: 'complex', cache: false });
-    if (out.truncated) throw new Error('The mock up was cut off. Try a simpler description.');
-    const html = sanitizeMock(out.text); if (html.length < 200) throw new Error('Claude did not return a usable mock up.');
-    m.html = html; m.kind = 'html'; if (S.mocks[m.id]) { delete S.mocks[m.id]; queue('m:' + m.id, () => S.store.deleteMock(m.id, S.cur.id)); }
-    onEdit(); toast('Mock up generated');
-  } catch (e) { toast(e.message || 'Mock up generation failed', 6000); }
-  finally { S.mockBusy.delete(m.id); rerender(); }
-}
-function clearMock(m) { delete m.html; delete m.kind; if (S.mocks[m.id]) { delete S.mocks[m.id]; queue('m:' + m.id, () => S.store.deleteMock(m.id, S.cur.id)); } onEdit(); rerender(); }
-function mockCard(d, m, i, mocks) {
-  const busy = S.mockBusy && S.mockBusy.has(m.id); const img = S.mocks && S.mocks[m.id];
-  const preview = m.html ? h('div', { class: 'd-mockwrap' }, h('iframe', { sandbox: '', srcdoc: m.html, title: m.title || 'Mock up', style: 'width:' + MOCK_W + 'px;height:' + MOCK_H + 'px', loading: 'lazy' }))
-    : img ? h('img', { class: 'd-mockimg', src: img, alt: m.title || 'Mock up' }) : (S.static ? null : h('div', { class: 'd-mockempty' }, busy ? 'Claude is designing this screen…' : 'No preview yet. Upload an image or generate one with Claude.'));
-  if (busy && preview && !S.static) preview.style.opacity = '.45';
-  const fi = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f) return; try { const data = await fileToJpeg(f); S.mocks[m.id] = data; delete m.html; m.kind = 'image'; queue('m:' + m.id, () => S.store.saveMock({ id: m.id, pid: S.cur.id, img: data })); onEdit(); rerender(); } catch (er) { toast(er.message, 5000); } } });
-  return h('div', { class: 'd-card d-mock' },
-    h('div', { class: 'd-split' }, h('h4', { style: 'flex:1' }, ed(m, 'title', { single: true, ph: 'Screen or Experience' })), delBtn(() => { if (S.mocks[m.id]) { delete S.mocks[m.id]; queue('m:' + m.id, () => S.store.deleteMock(m.id, S.cur.id)); } mocks.splice(i, 1); onEdit(); rerender(); }, 'Remove mock up')),
-    preview,
-    h('div', { class: 'd-why' }, ed(m, 'description', { ph: 'What it shows and who uses it' })),
-    S.static ? null : h('div', { class: 'd-mockctl' },
-      dsPicker(m, onEdit),
-      h('input', { type: 'text', class: 'd-dir', placeholder: 'Optional direction for Claude (e.g. two columns, show consent status)', value: m.direction || '', 'aria-label': 'Direction for Claude', onchange: e => { m.direction = e.target.value; onEdit(); } }),
-      h('div', { class: 'row' }, fi,
-        h('button', { class: 'btn sm', onclick: () => fi.click() }, 'Upload Image'),
-        h('button', { class: 'btn sm dark', disabled: busy, onclick: () => generateMock(d, m) }, busy ? 'Generating' : (m.html ? 'Regenerate With Claude' : 'Generate With Claude')),
-        (m.html || img) ? h('button', { class: 'btn sm', onclick: () => clearMock(m) }, 'Clear Preview') : null)));
-}
-function dsPicker(t, onChange) {
-  const wrap = h('div', { class: 'd-dsbar' });
-  const draw = () => { const sel = h('select', { 'aria-label': 'Design system', onchange: e => { t.ds = e.target.value; draw(); onChange && onChange(); } }, Object.entries(DS).map(([k, v]) => h('option', { value: k, selected: (t.ds || 'slds') === k }, v.name)));
-    const notes = (t.ds || 'slds') === 'custom' ? h('textarea', { rows: 4, placeholder: 'Describe or paste the design system: fonts, hex colors, component styles, spacing, tone. Claude follows only what you write here.', oninput: e => { t.ds_notes = e.target.value; onChange && onChange(); } }) : null; if (notes) notes.value = t.ds_notes || '';
-    wrap.replaceChildren(...[h('label', {}, 'Design System'), sel, notes].filter(Boolean)); };
-  draw(); return wrap;
-}
-async function suggestMocks(d) {
-  const p = S.cur; if (!(p.notes || '').trim() && !S.files.some(f => f.include && f.text)) throw new Error('Add scoping notes or documents first.');
-  const have = (d.s1.mockups || []).map(x => x.title).filter(Boolean);
-  const prompt = `You are a Salesforce solution architect. From the sources below, identify the screens or user experiences that deserve a mock up in the proposal, so the client can see the key capabilities.\n${SRC_RULES}\n${procContext(d)}\n${have.length ? 'Already in the document (do not repeat): ' + have.join('; ') + '\n' : ''}\nReturn 2-6 screens. Only include screens the sources describe or clearly imply. Each: a short screen or experience name, a description of what it shows and who uses it (max 25 words), and "basis": where in the sources it is described (e.g. scoping notes, or the document name). If the sources describe none, return an empty list.\nReturn ONLY JSON: {"mockups":[{"title":"","description":"","basis":""}]}\n\n<sources>\n${buildSources().text}\n</sources>`;
-  const o = await askJsonOnce(prompt);
-  return A_(o.mockups).map(x => ({ title: S_(x.title), description: S_(x.description), basis: S_(x.basis) })).filter(x => x.title.trim());
-}
-function addMockModal(mocks) {
-  const d = S.draft; const last = mocks.length ? mocks[mocks.length - 1] : null; const ds = (last && last.ds) || 'slds', ds_notes = (last && last.ds_notes) || '';
-  const sugBox = h('div', { class: 'd-sug' }); let sug = [], picked = new Set(); const pid = S.cur.id; S.mockSugCache = S.mockSugCache || {};
-  const drawSug = () => sugBox.replaceChildren(...sug.map((x, i) => h('label', { class: 'd-sugrow' }, h('input', { type: 'checkbox', checked: picked.has(i), onchange: e => { e.target.checked ? picked.add(i) : picked.delete(i); } }),
-    h('div', {}, h('b', {}, x.title), h('div', { class: 'small' }, x.description), x.basis ? h('div', { class: 'small muted' }, x.basis) : null))));
-  let sBtn; const ti = h('input', { type: 'text', placeholder: 'e.g. Patient console, Quote approval screen' }); const de = h('textarea', { rows: 3, placeholder: 'What it shows and who uses it (optional)' });
-  const dm = { ds, ds_notes };
-  const load = async force => { sBtn.disabled = true; sug = []; picked = new Set();
-    const cached = S.mockSugCache[pid]; const have = new Set((d.s1.mockups || []).map(x => x.title.trim().toLowerCase()));
-    if (cached && force !== true) { sug = cached.filter(x => !have.has(x.title.trim().toLowerCase())); picked = new Set(sug.map((_, i) => i)); drawSug(); if (!sug.length) sugBox.replaceChildren(h('p', { class: 'small muted' }, 'All suggestions have been added. Choose Refresh Suggestions for more, or describe one below.')); sBtn.disabled = false; return; }
-    sugBox.replaceChildren(h('p', { class: 'small muted' }, 'Claude is reading your notes and documents…'));
-    try { sug = await suggestMocks(d); S.mockSugCache[pid] = sug.slice(); picked = new Set(sug.map((_, i) => i)); drawSug(); if (!sug.length) sugBox.replaceChildren(h('p', { class: 'small muted' }, 'No screens are described in your sources yet. Describe one below instead.')); }
-    catch (e) { sugBox.replaceChildren(h('p', { class: 'small muted' }, (e.message || 'Could not read the sources') + ' You can still describe a screen below.')); }
-    sBtn.disabled = false; };
-  modal({ title: 'Add Mock Up', body: h('div', { style: 'display:grid;gap:10px;margin-top:8px' },
-    h('div', { class: 'd-split' }, h('div', { class: 'small', style: 'font-weight:700;flex:1' }, 'Suggested From Your Notes And Documents'), sBtn = h('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh Suggestions')),
-    sugBox,
-    h('hr', { style: 'border:0;border-top:1px solid var(--line);width:100%' }),
-    h('div', { class: 'small', style: 'font-weight:700' }, 'Or Describe One Yourself'), ti, de, dsPicker(dm)),
-    actions: [{ label: 'Cancel' }, { label: 'Add Mock Up', kind: 'dark', onClick: () => {
-      const add = [];
-      sug.forEach((x, i) => { if (picked.has(i)) add.push({ id: uid(), title: x.title, description: x.description, ds: dm.ds, ds_notes: dm.ds_notes }); });
-      if (ti.value.trim()) add.push({ id: uid(), title: ti.value.trim(), description: de.value.trim(), ds: dm.ds, ds_notes: dm.ds_notes });
-      if (!add.length) { toast('Pick a suggestion or describe a screen first'); return false; }
-      add.forEach(m => mocks.push(m)); onEdit(); rerender(); } }] });
-  load(false);
-}
 
 /* ============ design a section by chatting with Claude ============ */
 function sectionChat(d, c0, afterKey, opt) {
@@ -1966,7 +1845,6 @@ function buildDoc(d) {
     else if (k === 'sa' && sa) toc.push(['d-sa', topLabel(d, 'sa')]); else if (k === 'so' && so) toc.push(['d-so', topLabel(d, 'so')]); });
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
   if (s1) {
-    const mocks = s1.mockups || (s1.mockups = []); mocks.forEach(m => { if (!m.id) m.id = uid(); }); setTimeout(fitMocks, 30);
     const SB = { flows: (!hid(d, 'flows') && (s1.data_flows.length || !S.static)) ? h('div', { id: 'd-sub-flows' }, h3row(d, 'flows', 'Data Flows'),
         s1.data_flows.length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Data', 'Mechanism'].concat(S.static ? [] : ['']).map(x => h('th', {}, x)))),
           h('tbody', {}, s1.data_flows.map((f, i) => h('tr', {}, ['from', 'to', 'data', 'mechanism'].map(k => h('td', {}, ed(f, k, { single: true, ph: '—' }))), S.static ? null : h('td', {}, delBtn(() => { s1.data_flows.splice(i, 1); onEdit(); rerender(); }, 'Remove flow'))))))) : null,
@@ -2024,7 +1902,7 @@ async function downloadHtml(d) {
   S.static = true; let html;
   try { html = buildDoc(d).outerHTML; } finally { S.static = false; }
   const css = $('#doc-css').textContent; const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const page = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(d.title || d.customer) + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><style>body{margin:0;background:#fff}.doc{border:0;border-radius:0}' + css + '</style></head><body>' + html + '<script>(function(){function f(){document.querySelectorAll(".d-mockwrap").forEach(function(w){var k=Math.min(1,w.clientWidth/' + MOCK_W + ');var i=w.firstElementChild;if(i){i.style.transform="scale("+k+")";w.style.height=Math.round(' + MOCK_H + '*k)+"px"}})}addEventListener("load",f);addEventListener("resize",f);document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest(".pstep");if(!g)return;var c=g.closest(".d-proc");var p=c.querySelector(".d-pdetail");p.innerHTML="";var h=document.createElement("b");h.textContent=g.getAttribute("data-title");var t=document.createElement("p");t.textContent=g.getAttribute("data-desc")||"No description.";p.appendChild(h);p.appendChild(t);c.querySelectorAll(".pstep rect,.pstep polygon").forEach(function(r){r.setAttribute("fill","#fff")});var sh=g.querySelector("rect,polygon");if(sh)sh.setAttribute("fill","#77B0CC")})})()<\/script></body></html>';
+  const page = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(d.title || d.customer) + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"><style>body{margin:0;background:#fff}.doc{border:0;border-radius:0}' + css + '</style></head><body>' + html + '<script>(function(){document.addEventListener("click",function(e){var g=e.target.closest&&e.target.closest(".pstep");if(!g)return;var c=g.closest(".d-proc");var p=c.querySelector(".d-pdetail");p.innerHTML="";var h=document.createElement("b");h.textContent=g.getAttribute("data-title");var t=document.createElement("p");t.textContent=g.getAttribute("data-desc")||"No description.";p.appendChild(h);p.appendChild(t);c.querySelectorAll(".pstep rect,.pstep polygon").forEach(function(r){r.setAttribute("fill","#fff")});var sh=g.querySelector("rect,polygon");if(sh)sh.setAttribute("fill","#77B0CC")})})()<\/script></body></html>';
   await saveDownload((d.customer || 'proposal').replace(/[^\w-]+/g, '_') + '-scoping.html', page, 'text/html');
 }
 /* gaps, conflicts, risks */
