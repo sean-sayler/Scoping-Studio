@@ -1639,7 +1639,7 @@ function estResults(d, E, live) {
       h('tbody', {}, M.grp.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, String(g.weeks)), h('td', {}, g.hours.toLocaleString()), h('td', {}, usd(g.cost)))),
         h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, h('b', {}, String(T.weeks))), h('td', {}, h('b', {}, T.hours.toLocaleString())), h('td', {}, h('b', {}, usd(T.cost))))))),
     h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Sprint count: ' + T.buildHrs.toLocaleString() + ' build hours ÷ (' + T.teamWk + ' sprinting developer hrs/wk × 2) = ' + T.sprints + ' two-week sprint' + (T.sprints === 1 ? '' : 's') + '. Sprinting developers are Developers and Integration Developers.'),
-    A_(E.plan.phase_reasons).length ? h('ul', { class: 'est-ul' }, E.plan.phase_reasons.map(x => h('li', {}, x))) : null));
+    null));
   if (M.gaps.length) out.push(h('div', { class: 'card est-gap' }, h('h2', {}, 'Target Gap'), h('p', { class: 'hint' }, 'The plan above is the bottom-up estimate. It has not been changed to fit your target. Pick an option and tell me, and I will rebuild it.'),
     h('ul', { class: 'est-ul' }, M.gaps.map(x => h('li', {}, x))),
     A_(E.gap).length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Option', 'What changes', 'Cost impact', 'Timeline impact'].map(x => h('th', {}, x)))), h('tbody', {}, E.gap.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, g.what_changes), h('td', {}, g.cost_impact), h('td', {}, g.timeline_impact)))))) : h('p', { class: 'small muted' }, 'Options could not be generated. Use Estimate Again to retry.')));
