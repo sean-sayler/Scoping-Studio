@@ -172,7 +172,7 @@ details textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12p
 .gi{border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:0 8px 8px 0;padding:8px 12px;background:#fff}
 .gp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}.gp-box{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;background:#F0F3F6;max-height:220px;overflow:auto}.gp-box.new{background:#EAF2F7;border-color:#77B0CC}.gp-box p{margin:4px 0}.gp-box ul{margin:4px 0;padding-left:18px}@media(max-width:700px){.gp{grid-template-columns:1fr}}
 .rk.is-done,.gi.is-done{opacity:.7}.resolved-box{margin-top:10px}.resolved-box summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--slate)}
-.gm-list{margin-top:10px;display:grid;gap:8px;max-height:420px;overflow:auto}.gm{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff}.gm-t{min-width:0}.gm-p{margin-top:2px}.gm-c{display:flex;gap:14px;flex:none;font-size:13px}.gm-ck{display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap}@media(max-width:700px){.gm{flex-direction:column}}
+.gm-list.gm-added{max-height:260px}.gm-list{margin-top:6px;display:grid;gap:8px;max-height:420px;overflow:auto}.gm{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff}.gm-t{min-width:0}.gm-p{margin-top:2px}.gm-c{display:flex;gap:14px;flex:none;font-size:13px}.gm-ck{display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap}@media(max-width:700px){.gm{flex-direction:column}}
 .gi .loc{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);font-weight:700}
 .rk{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
 /* modal / toast */
@@ -823,21 +823,30 @@ async function granSearch() {
   } catch (e) { G.err = gErr(e); }
   G.busy = false; granRefresh();
 }
-function granRefresh() { const el = $('#gran-body'); if (!el) return; const l = el.querySelector('.gm-list'), top = l ? l.scrollTop : 0, y = window.scrollY, ae = document.activeElement, fk = ae && ae.closest && ae.closest('.gm-ck') ? [...el.querySelectorAll('.gm-ck input')].indexOf(ae) : -1;
-  el.replaceChildren(...granBody().filter(Boolean)); const n = el.querySelector('.gm-list'); if (n) n.scrollTop = top; if (window.scrollY !== y) window.scrollTo(0, y); if (fk >= 0) { const f = el.querySelectorAll('.gm-ck input')[fk]; f && f.focus({ preventScroll: true }); } }
+function granRefresh() { const el = $('#gran-body'); if (!el) return; const ls = [...el.querySelectorAll('.gm-list')], tops = Object.fromEntries(ls.map(l => [l.dataset.k, l.scrollTop])), y = window.scrollY, ae = document.activeElement, fk = ae && ae.closest && ae.closest('.gm-ck') ? [...el.querySelectorAll('.gm-ck input')].indexOf(ae) : -1;
+  el.replaceChildren(...granBody().filter(Boolean)); [...el.querySelectorAll('.gm-list')].forEach(n => { if (tops[n.dataset.k] != null) n.scrollTop = tops[n.dataset.k]; }); if (window.scrollY !== y) window.scrollTo(0, y); if (fk >= 0) { const f = el.querySelectorAll('.gm-ck input')[fk]; f && f.focus({ preventScroll: true }); } }
+function granRow(m, added) {
+  const G = S.gran;
+  const chk = (kind, label) => { const f = gFile(m, kind), busy = G.rowBusy[m.id + kind];
+    return h('label', { class: 'gm-ck' }, h('input', { type: 'checkbox', checked: !!(f && f.include), disabled: !!busy, onchange: e => granToggle(m, kind, e.target.checked) }), busy ? 'Adding…' : label + (f ? ' · ' + fmtK(f.chars) : '')); };
+  const rm = () => { const fs = S.files.filter(f => f.gid === m.id); fs.forEach(f => removeFile(f)); };
+  return h('div', { class: 'gm' }, h('div', { class: 'gm-t' }, h('b', {}, m.title), h('span', { class: 'small muted' }, m.at ? ' · ' + gDate(m.at) : ''),
+    m.people ? h('div', { class: 'small muted gm-p' }, m.people.length > 130 ? m.people.slice(0, 130) + '…' : m.people) : null),
+    h('div', { class: 'gm-c' }, chk('notes', 'Notes'), chk('transcript', 'Transcript'), added ? h('button', { class: 'x', title: 'Remove this meeting from the project', 'aria-label': 'Remove meeting', onclick: rm }, '×') : null));
+}
 function granBody() {
-  const G = S.gran; const rows = [...(G.results || [])]; const have = new Set(rows.map(r => r.id));
-  S.files.filter(f => f.gid && !have.has(f.gid)).forEach(f => { have.add(f.gid); rows.push({ id: f.gid, title: f.gtitle || f.name, at: f.gat || '', people: f.gpeople || '', earlier: true }); });
+  const G = S.gran; const res = G.results || [];
+  const added = []; const seen = new Set();
+  S.files.filter(f => f.gid).forEach(f => { if (seen.has(f.gid)) return; seen.add(f.gid); const r = res.find(x => x.id === f.gid); added.push(r || { id: f.gid, title: f.gtitle || f.name, at: f.gat || '', people: f.gpeople || '' }); });
+  const rows = res.filter(r => !seen.has(r.id));
   const q = h('input', { type: 'text', value: G.q || '', placeholder: 'Customer, project or person', 'aria-label': 'Search Granola meetings', oninput: e => { G.q = e.target.value; G.touched = true; }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); granSearch(); } } });
   const days = h('select', { style: 'width:auto;flex:none', 'aria-label': 'How far back', onchange: e => { G.days = e.target.value; } }, [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['180', 'Last 6 months'], ['365', 'Last year'], ['0', 'All time']].map(([v, t]) => h('option', { value: v, selected: String(G.days) === v }, t)));
-  const chk = (m, kind, label) => { const f = gFile(m, kind), busy = G.rowBusy[m.id + kind];
-    return h('label', { class: 'gm-ck' }, h('input', { type: 'checkbox', checked: !!(f && f.include), disabled: !!busy, onchange: e => granToggle(m, kind, e.target.checked) }), busy ? 'Adding…' : label + (f ? ' · ' + fmtK(f.chars) : '')); };
   return [
     h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center' }, h('div', { style: 'flex:1;min-width:200px' }, q), days, h('button', { class: 'btn dark', style: 'flex:none', disabled: G.busy, onclick: granSearch }, G.busy ? 'Searching…' : 'Find Meetings')),
     G.err ? h('div', { class: 'banner warn', style: 'margin-top:10px' }, G.err) : null,
-    rows.length ? h('div', { class: 'gm-list' }, rows.map(m => h('div', { class: 'gm' }, h('div', { class: 'gm-t' }, h('b', {}, m.title), h('span', { class: 'small muted' }, (m.at ? ' · ' + gDate(m.at) : '') + (m.earlier ? ' · added earlier' : '')),
-      m.people ? h('div', { class: 'small muted gm-p' }, m.people.length > 130 ? m.people.slice(0, 130) + '…' : m.people) : null), h('div', { class: 'gm-c' }, chk(m, 'notes', 'Notes'), chk(m, 'transcript', 'Transcript')))))
-      : (G.results ? h('p', { class: 'small muted', style: 'margin-top:10px' }, 'No meetings found. Try a different name or a longer time range.') : h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Search your Granola meetings, then tick Notes and/or Transcript for the ones to use.')),
+    added.length ? h('div', { style: 'margin-top:14px' }, h('div', { class: 'loc' }, 'Added to this project (' + added.length + ')'), h('div', { class: 'gm-list gm-added', 'data-k': 'a' }, added.map(m => granRow(m, true)))) : null,
+    rows.length ? h('div', { style: 'margin-top:14px' }, h('div', { class: 'loc' }, 'Search results (' + rows.length + ')'), h('div', { class: 'gm-list', 'data-k': 'r' }, rows.map(m => granRow(m, false))))
+      : (G.results ? h('p', { class: 'small muted', style: 'margin-top:10px' }, res.length ? 'All matching meetings are already added.' : 'No meetings found. Try a different name or a longer time range.') : (added.length ? null : h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Search your Granola meetings, then tick Notes and/or Transcript for the ones to use.'))),
   ];
 }
 function granolaCard() {
