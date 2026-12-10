@@ -800,9 +800,15 @@ async function granToggle(m, kind, on) {
 async function granSearch() {
   const G = S.gran; if (G.busy) return; G.busy = true; G.err = ''; granRefresh();
   try {
-    const inp = { limit: 40 }; const q = (G.q || '').trim(); if (q) inp.query = q;
-    const days = parseInt(G.days, 10); if (days) inp.from_date = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
-    const r = await gCall('search_meetings', inp); G.results = parseMeetings(gText(r));
+    const q = (G.q || '').trim(); const base = { limit: 100 };
+    const days = parseInt(G.days, 10); if (days) base.from_date = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    const calls = q ? [{ ...base, query: q }, { ...base, keywords: [q] }, { ...base, participant: q }] : [base];
+    const out = await Promise.allSettled(calls.map(c => gCall('search_meetings', c)));
+    const ok = out.filter(o => o.status === 'fulfilled'); if (!ok.length) throw out[0].reason;
+    const seen = new Set(), all = [];
+    ok.forEach(o => parseMeetings(gText(o.value)).forEach(m => { if (!seen.has(m.id)) { seen.add(m.id); all.push(m); } }));
+    all.sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')));
+    G.results = all;
   } catch (e) { G.err = gErr(e); }
   G.busy = false; granRefresh();
 }
@@ -823,7 +829,7 @@ function granBody() {
   ];
 }
 function granolaCard() {
-  const G = S.gran || (S.gran = { q: '', days: '180', results: null, busy: false, err: '', rowBusy: {}, pid: null });
+  const G = S.gran || (S.gran = { q: '', days: '0', results: null, busy: false, err: '', rowBusy: {}, pid: null });
   if (G.pid !== S.cur.id) { G.pid = S.cur.id; G.q = S.cur.customer || ''; G.touched = false; G.results = null; G.err = ''; G.rowBusy = {}; }
   if (!G.touched) G.q = S.cur.customer || '';
   return h('div', { class: 'card' }, h('h2', {}, 'Granola Meetings'), h('p', { class: 'hint' }, 'Pull in notes and transcripts from your Granola meetings as more discovery material. Tick what to use, untick to leave it out. Ticked meetings are saved with this project and treated like your discovery notes.'),
