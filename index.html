@@ -1323,6 +1323,9 @@ const DROLES = { 'Delivery Director': ['Delivery Director', 'US (Torrent)'], 'Co
 const PH = [['mob', 'Mobilization', 0], ['dd', 'Discovery & Design', 0], ['sprints', 'Sprinting', 1], ['e2e', 'E2E Testing', 2], ['uat', 'User Acceptance Testing', 2], ['training', 'Training', 2], ['deploy', 'Deployment', 2], ['support', 'Support', 3]];
 const PGROUP = ['Discovery & Design', 'Sprinting', 'Readiness', 'Hypercare'];
 const PDEF = { mob: 1, dd: 4, e2e: 2, uat: 2, training: 1, deploy: 2, support: 2 };
+const BAND = { low: [3, 4], medium: [5, 7], high: [7, null] };
+const bandTxt = b => b[1] == null ? b[0] + '+' : b[0] + ' to ' + b[1];
+const cxName = c => c ? c[0].toUpperCase() + c.slice(1) : '';
 const ICATS = ['Discovery & Design', 'Configuration', 'Development', 'Integration', 'Data Migration', 'Testing', 'Training/Change', 'Deployment & Support', 'PM/Governance'];
 const BUILD_CATS = ['Configuration', 'Development', 'Integration', 'Data Migration'];
 const phIdx = k => PH.findIndex(p => p[0] === k);
@@ -1461,6 +1464,8 @@ function estCalc(E) {
   const sprintStaffed = res.filter(isTeam).reduce((a, r) => { const p = pOf('sprints'); let s = 0; for (let w = p.start; w <= p.end; w++) s += r.weekly[w - 1] || 0; return a + s; }, 0);
   V.push('Build work items total ' + buildHrs.toLocaleString() + ' hrs; the hands-on build team (developers and architects) is staffed for ' + sprintStaffed.toLocaleString() + ' hrs over ' + sprints + ' sprint(s) (' + sprints * 2 + ' weeks).');
   add(Math.abs(pct) <= 0.15, Math.abs(pct) <= 0.15 ? 'Work-item hours are within 15% of staffed hours.' : 'Work-item hours and staffed hours differ by more than 15%; see variances.');
+  { const cx = S_(dr.complexity).toLowerCase(), band = BAND[cx]; if (band) { const over = band[1] != null && sprints > band[1], synced = res.some(r => r.manual);
+    add(!over, over ? sprints + ' sprints is above the usual range for a ' + cxName(cx) + ' project (' + bandTxt(band) + '). ' + (synced ? 'The team now comes from the sheet; add parallel builders there if the work allows.' : 'See the parallel staffing alternatives below.') : sprints + ' sprints is ' + (sprints < band[0] ? 'below' : 'within') + ' the usual range for a ' + cxName(cx) + ' project (' + bandTxt(band) + ').'); } }
   const nT = A_(E.notes && E.notes.tbds).length, nA = A_(E.notes && E.notes.assumptions).length; add(true, nT + ' TBD(s) and ' + nA + ' assumption(s) are listed below.');
   const nDocs = A_(E.docs && E.docs.list).length; add(nDocs > 0 && !(E.docs && E.docs.failed), nDocs ? 'Salesforce Help consulted: ' + nDocs + ' article excerpt(s) from ' + A_(E.docs.queries).length + ' searches.' : 'No Salesforce documentation was retrieved for this estimate. Delete the estimate and create a new one to retry.');
   const nd = S.files.filter(f => f.include && f.text).length; add(true, nd ? nd + ' supporting document(s) were read; possible scope gaps and source conflicts are listed below.' : 'No supporting documents were provided; sizing rests on the Solution Design alone.');
@@ -1470,6 +1475,27 @@ function estCalc(E) {
     if (I.target) { const [y, m, dd] = I.target.split('-').map(Number); const tg = new Date(y, m - 1, dd); const wks = Math.ceil((go - tg) / (7 * 864e5)); if (wks > 0) gaps.push('Go-live lands ' + wks + ' week' + (wks > 1 ? 's' : '') + ' after the ' + fmtD(tg) + ' target (plan: ' + fmtD(go) + ').'); T.targetMiss = wks > 0 ? wks : 0; } }
   const bud = parseFloat(S_(I.budget).replace(/[$,\s]/g, '')); if (bud > 0 && cost > bud) { gaps.push('Estimated cost ' + usd(cost) + ' is ' + usd(cost - bud) + ' over the ' + usd(bud) + ' budget cap.'); T.budgetMiss = cost - bud; }
   return { phases, res, grp, T, checks: C, variances: V, gaps };
+}
+
+/* parallel staffing alternatives: the plan stays lean; these show what adding parallel builders would change */
+function estWith(E, opts) {
+  const plan = JSON.parse(JSON.stringify(E.plan)); delete plan.sprints_fixed; const rs = plan.resources; const extras = [];
+  opts.forEach(o => rs.push({ id: uid(), delivery_role: o.delivery_role, workstream: o.workstream, start_alloc: o.start_alloc, start_reason: '', purpose: o.purpose, ramp_at: null, ramp_reason: '', end_after: 'support' }));
+  const nDev = rs.filter(r => r.delivery_role === 'Developer' || r.delivery_role === 'Integration Developer').length;
+  const nWs = new Set(rs.filter(r => ['Developer', 'Integration Developer', 'Solution Architect', 'Technical Architect', 'Business Analyst'].includes(r.delivery_role)).map(r => r.workstream)).size;
+  const pm = rs.find(r => r.delivery_role === 'Project Manager'); if (pm && pm.start_alloc < 40 && (nWs >= 2 || nDev > 4)) { pm.start_alloc = 40; extras.push('Project Manager to 40 hrs/wk'); }
+  const qa = rs.filter(r => r.delivery_role === 'QA / Tester').length, need = Math.max(1, Math.ceil(nDev / 3));
+  for (let i = qa; i < need; i++) { rs.push({ id: uid(), delivery_role: 'QA / Tester', workstream: 'QA and Testing', start_alloc: 20, start_reason: '', purpose: 'Test coverage for the added developers', ramp_at: null, ramp_reason: '', end_after: 'support' }); extras.push('QA / Tester added'); }
+  return { E: { ...E, plan }, plan, extras };
+}
+function estAlts(E) {
+  const base = estCalc(E); if (!base || !E.plan || E.plan.resources.some(r => r.manual)) return null;
+  const cx = S_(E.notes && E.notes.drivers && E.notes.drivers.complexity).toLowerCase(), band = BAND[cx]; if (!band) return null;
+  const over = band[1] != null && base.T.sprints > band[1]; const out = { cx, band, base, over, steps: [], none: false }; if (!over) return out;
+  const opts = A_(E.plan.options); out.none = !opts.length;
+  for (let n = 1; n <= opts.length; n++) { const used = opts.slice(0, n), w = estWith(E, used), M = estCalc(w.E);
+    out.steps.push({ used, extras: w.extras, plan: w.plan, M, dWeeks: M.T.weeks - base.T.weeks, dHours: M.T.hours - base.T.hours, dCost: M.T.cost - base.T.cost }); if (M.T.sprints <= band[1]) break; }
+  return out;
 }
 
 /* prompts */
@@ -1497,6 +1523,7 @@ TASK: Break the approved Solution Design into work items and size each one, bott
 - For every item give: category, title, size (S, M or L), hours (a whole number that is a multiple of 5), and a one-line reason (e.g. "OOTB Visit object, config only" or "custom LWC; no standard component for X"). Cite the source document name in the reason when a document drove the sizing. Split anything too big to size confidently.
 - The items must cover ALL the effort people will spend on the engagement, because staffing is checked against their total: include Discovery & Design (workshops, requirements, solution and data design), the build, Testing (SIT/E2E, UAT support), Training/Change, Deployment & Support (cutover, release, hypercare) and PM/Governance as items with their own hours.
 - Use complexity drivers from the supporting documents (data volumes, number of integrations and systems, personas, markets, languages, compliance).
+- Rate the overall project complexity as low, medium or high in drivers.complexity. Low: one cloud or a few capabilities, at most one simple integration, one market and persona group, no migration. Medium: several capabilities, 2 to 3 integrations or a migration, a few personas. High: multiple clouds or markets, 4 or more integrations, a complex migration, heavy compliance or high adoption risk. The app uses this to judge whether the number of sprints is reasonable.
 - If a supporting document mentions something the Solution Design does not (an extra integration, another market), do NOT add it to the items: list it in scope_gaps. When sources disagree, list it in conflicts with the source you followed.
 - Anything you cannot confirm is a TBD; list the assumptions you made where optional inputs were not given.
 
@@ -1514,7 +1541,7 @@ ${docs.length ? '' : 'NOTE: Salesforce documentation was NOT available for this 
 
 Return ONLY JSON:
 {"items":[{"category":"","title":"","size":"S|M|L","hours":0,"reason":"","sources":["D1"]}],
- "drivers":{"integrations":0,"personas":null,"markets":null,"languages":null,"migration":false,"multi_org_cicd":false,"adoption_risk":"low|medium|high","notes":""},
+ "drivers":{"complexity":"low|medium|high","integrations":0,"personas":null,"markets":null,"languages":null,"migration":false,"multi_org_cicd":false,"adoption_risk":"low|medium|high","notes":""},
  "assumptions":[""],"tbds":[""],"scope_gaps":[{"item":"","source":""}],"conflicts":[{"topic":"","followed":"","other":""}]}`;
 }
 function promptPlan(d, E, fb) {
@@ -1525,11 +1552,13 @@ function promptPlan(d, E, fb) {
 TASK: Turn the sized work items into a staffing plan. Use only these delivery roles: Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, Technical Architect, Developer, Integration Developer, QA / Tester, DevOps Engineer, Change Management Lead (Practice Lead only if the user asks).
 
 PRINCIPLES
-- Accuracy over speed. There is no target length: the schedule is whatever the body of work realistically needs. Never add people to shorten it. If the build is large, sprints get longer, not the team bigger.
+- Accuracy over speed. There is no target length: the schedule is whatever the body of work realistically needs. In "resources" build the LEAN plan and do not add people to shorten the schedule. If the build is large, sprints get longer there. Offer ways to shorten it separately, as parallel_options (below), for the person to accept or ignore.
 - Lean. Staff the fewest people who can reasonably deliver the work. Every person beyond the baseline team (one each of Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, Developer and QA / Tester) must have a purpose: a distinct skill (integration, data migration, release engineering, change), a separate workstream, or work that cannot be done by the people already there. State it in "purpose".
 - Proportional. The staffed hours should track the work-item hours. Total work-item hours: ${itemHrs}. Aim for total staffed hours within about 15% of that, by choosing headcount and allocation, not by padding.
 - Consistent. Everyone starts in Week 1 at ONE allocation (20 or 40 hrs/wk) and stays at that allocation and on the project until the last week. No ramp-ups, step-downs or early roll-offs (a person can change this later in the sheet). Delivery Director (5) and Consulting Manager (10) are fixed by the app; list them with start_alloc 20. Prefer one person at 40 over two people at 20 when the work is full-time. Use 20 only where the role is not full-time (for example Project Manager on a small team, Business Analyst, QA with little testing).
 - The Solution Architect, Technical Architect, Developer and Integration Developer are all hands-on configuration and build roles. The app computes the number of 2-week sprints as build hours / (hands-on build team weekly hours x 2), rounded up, so more build effort with the same team means more sprints.
+
+PARALLEL OPTIONS (separate from the lean roster). List up to 3 optional builders (delivery_role Developer or Integration Developer), in the order they should be added, who would let build work run in parallel with the lean team. Include one only when there is a distinct stream of build work that is independent of the others (for example integration, data migration or a separate custom development track), is large enough to keep that person busy for several sprints, and is not blocked by work the lean team must finish first. Give the workstream, a purpose that names the work, and start_alloc (40 unless the stream is small). If there is no independent parallel work, return an empty list and say why in parallel_note. The app will show these only when the lean plan runs past the usual sprint range for the project's complexity (low 3 to 4 sprints, medium 5 to 7, high 7 or more).
 
 PHASES (keys): mob (Mobilization, default 1 wk), dd (Discovery & Design, default 4), sprints (computed by the app), e2e (E2E Testing, default 2), uat (default 2), training (default 1), deploy (Deployment, default 2), support (Hypercare, default 2).
 Scale the non-sprint durations up, and say why in notes, for multiple countries/markets, multiple personas, several integrations or a large data migration. UAT in particular should grow with personas and markets. Every week is a working week.
@@ -1552,6 +1581,7 @@ ${fb ? '\nREVIEW OF YOUR PREVIOUS PLAN\n' + fb + '\n' : ''}
 Return ONLY JSON:
 {"phases":{"mob":1,"dd":4,"e2e":2,"uat":2,"training":1,"deploy":2,"support":2},
  "resources":[{"delivery_role":"","workstream":"","start_alloc":20,"purpose":""}],
+ "parallel_options":[{"delivery_role":"Developer","workstream":"","purpose":"","start_alloc":40}],"parallel_note":"",
  "notes":["why this team size and these durations"]}`;
 }
 function promptGap(d, E, M) {
@@ -1574,14 +1604,16 @@ function normItems(o) {
   const dr = o.drivers || {};
   return { items, notes: { assumptions: A_(o.assumptions).map(S_).filter(Boolean), tbds: A_(o.tbds).map(S_).filter(Boolean),
     scope_gaps: A_(o.scope_gaps).map(g => ({ item: S_(g.item), source: S_(g.source) })).filter(g => g.item), conflicts: A_(o.conflicts).map(c => ({ topic: S_(c.topic), followed: S_(c.followed), other: S_(c.other) })).filter(c => c.topic),
-    drivers: { integrations: nInt(dr.integrations), personas: dr.personas == null ? null : nInt(dr.personas), markets: dr.markets == null ? null : nInt(dr.markets), languages: dr.languages == null ? null : nInt(dr.languages), migration: !!dr.migration, multi_org_cicd: !!dr.multi_org_cicd, adoption_risk: S_(dr.adoption_risk) || 'low', notes: S_(dr.notes) } } };
+    drivers: { complexity: ['low', 'medium', 'high'].includes(S_(dr.complexity).toLowerCase()) ? S_(dr.complexity).toLowerCase() : '', integrations: nInt(dr.integrations), personas: dr.personas == null ? null : nInt(dr.personas), markets: dr.markets == null ? null : nInt(dr.markets), languages: dr.languages == null ? null : nInt(dr.languages), migration: !!dr.migration, multi_org_cicd: !!dr.multi_org_cicd, adoption_risk: S_(dr.adoption_risk) || 'low', notes: S_(dr.notes) } } };
 }
 function normPlan(o) {
   const phases = {}; Object.keys(PDEF).forEach(k => { const n = Math.round(Number(o.phases && o.phases[k])); phases[k] = isFinite(n) && n >= 1 && n <= 26 ? n : PDEF[k]; });
   const roles = Object.keys(DROLES); const resources = [];
   A_(o.resources).forEach(r => { const role = roles.find(x => x.toLowerCase() === S_(r.delivery_role).toLowerCase()); if (!role) return;
     resources.push({ id: uid(), delivery_role: role, workstream: S_(r.workstream).trim() || 'Cross-Workstream', start_alloc: Number(r.start_alloc) === 40 ? 40 : 20, start_reason: S_(r.start_reason).trim(), purpose: S_(r.purpose).trim(), ramp_at: null, ramp_reason: '', end_after: 'support' }); });
-  return { phases, phase_reasons: [], resources, notes: A_(o.notes).map(S_).filter(Boolean) };
+  const bo = ['Developer', 'Integration Developer'];
+  const options = A_(o.parallel_options).map(r => { const role = bo.find(x => x.toLowerCase() === S_(r.delivery_role).toLowerCase()); const ws = S_(r.workstream).trim(); return role && ws ? { delivery_role: role, workstream: ws, start_alloc: Number(r.start_alloc) === 20 ? 20 : 40, purpose: S_(r.purpose).trim() } : null; }).filter(Boolean).slice(0, 3);
+  return { phases, phase_reasons: [], resources, options, parallel_note: S_(o.parallel_note).trim(), notes: A_(o.notes).map(S_).filter(Boolean) };
 }
 const safeDocUrlAny = v => { try { return new URL(S_(v).trim()).protocol === 'https:'; } catch (e) { return false; } };
 function estMissing(E) { const I = E.inputs, m = []; if (!I.start) m.push('start'); if (!safeDocUrlAny(I.folder) || !folderIdOf(I.folder)) m.push('folder'); I.clouds = S.cur.impl || ''; return m; }
@@ -1625,6 +1657,36 @@ function deleteEstimate(d, force) {
 async function replanStaffing(d) {
   const E = estOf(d), st = S.est || (S.est = {}); if (st.busy || !E.items.length || E.sheet) return; st.busy = true; st.err = ''; st.step = 'Rebuilding the staffing plan from the current work items…'; renderPage();
   try { E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); E.gap = null; E.at = Date.now(); st.step = 'Updating the staffing sheet…'; const sx = await exportSafe(d, t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; }); estSave(); toast(sx ? 'Staffing plan rebuilt, but the sheet could not be updated.' : 'Staffing plan rebuilt and added to the sheet'); } catch (e) { st.err = estErrMsg(e); } finally { st.busy = false; renderPage(); }
+}
+function acceptAlt(d, n) {
+  const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return; const A = estAlts(E), sp = A && A.steps[n]; if (!sp) return;
+  const tab = E.sheet && E.sheet.tabs.length ? E.sheet.tabs[E.sheet.tabs.length - 1] : null;
+  askConfirm('Adopt this alternative? ' + (tab ? 'The "' + tab.title + '" tab of the staffing sheet is rewritten from the new plan, which replaces any edits made in the sheet.' : 'The team and timeline below are updated.'), async () => {
+    const keep = E.plan; st.busy = true; st.err = ''; st.step = tab ? 'Updating the staffing sheet…' : 'Updating the plan…'; renderPage();
+    try {
+      E.plan = { ...sp.plan, options: A_(keep.options).slice(sp.used.length) }; const M = estCalc(E);
+      if (tab) { if (M.res.some(r => r.rate == null)) throw new Error('A role has no Rate Card rate, so the sheet would not match the estimate.');
+        const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
+        let chk; try { chk = await sheetFill(mcp, E.sheet.id, tab.sid, tab.title, tab.lay, M, E); } catch (e) { e.who = 'Google Sheets'; throw e; }
+        tab.lay = { weeks: M.T.weeks, rows: M.res.length }; tab.snap = sheetSnap(M); tab.at = Date.now(); st.diff = chk.ok ? null : { hours: chk.hours, cost: chk.cost };
+        E.sheetInfo = { ...(E.sheetInfo || {}), ok: chk.ok, tab: tab.title, hours: chk.hours, cost: chk.cost, err: '', at: Date.now() }; }
+      E.gap = null; E.at = Date.now(); estSave(); toast('Alternative adopted: ' + M.T.sprints + ' sprints, ' + M.T.weeks + ' weeks');
+    } catch (e) { E.plan = keep; st.err = 'The alternative was not applied. ' + estErrMsg(e, e && e.who || 'Google Sheets'); }
+    finally { st.busy = false; renderPage(); }
+  }, 'Adopt');
+}
+function altCard(d, E, A) {
+  if (!A || !A.over) return null; const T = A.base.T, st = S.est || {}; const sg = (n, f) => (n > 0 ? '+' : n < 0 ? '−' : '') + f(Math.abs(n));
+  const rows = [h('tr', {}, h('td', {}, h('b', {}, 'Lean plan (current)')), h('td', {}, 'No added people'), h('td', {}, String(T.sprints)), h('td', {}, T.weeks + ' wks'), h('td', {}, ''), h('td', {}, ''))];
+  A.steps.forEach((sp, i) => rows.push(h('tr', {}, h('td', {}, h('b', {}, i === 0 ? 'Add 1 builder' : 'Add ' + (i + 1) + ' builders')),
+    h('td', {}, ...sp.used.map(o => h('div', {}, o.delivery_role + ' · ' + o.workstream + ' (' + o.start_alloc + ' hrs/wk)' + (o.purpose ? ': ' + o.purpose : ''))), sp.extras.length ? h('div', { class: 'small muted' }, 'Also: ' + [...new Set(sp.extras)].join(', ')) : null),
+    h('td', {}, String(sp.M.T.sprints)), h('td', {}, sp.M.T.weeks + ' wks'), h('td', {}, sg(sp.dWeeks, n => n + ' wk') + ' · ' + sg(Math.round(sp.dHours), n => n.toLocaleString() + ' hrs') + ' · ' + sg(sp.dCost, usd)),
+    h('td', {}, h('button', { class: 'btn sm', disabled: !!st.busy, onclick: () => acceptAlt(d, i) }, 'Adopt')))));
+  const last = A.steps[A.steps.length - 1];
+  return cc('est-alt', 'Parallel Staffing Alternatives', h('p', { class: 'hint' }, 'The plan is built lean: ' + T.sprints + ' sprints, above the usual ' + bandTxt(A.band) + ' for a ' + cxName(A.cx) + ' project. These show what adding builders for work that can run in parallel would change. Nothing changes unless you adopt one.'),
+    A.steps.length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Option', 'Adds', 'Sprints', 'Duration', 'Change vs lean plan', ''].map(x => h('th', {}, x)))), h('tbody', {}, rows))) : null,
+    A.none ? h('p', { class: 'small' }, 'No independent parallel work was found, so the longer timeline reflects work that has to run in sequence.' + (E.plan.parallel_note ? ' ' + E.plan.parallel_note : '')) : null,
+    last && last.M.T.sprints > A.band[1] ? h('p', { class: 'small muted' }, 'Even with every parallel stream staffed, the plan stays above the range (' + last.M.T.sprints + ' sprints), because the rest of the build work is sequential.') : null);
 }
 /* in-line editable work-item cells: click into a cell and type; changes save on leaving the cell */
 function itemCell(i, k, kind, opts) {
@@ -1697,6 +1759,7 @@ function estResults(d, E, live) {
         h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, h('b', {}, String(T.weeks))), h('td', {}, h('b', {}, T.hours.toLocaleString())), h('td', {}, h('b', {}, usd(T.cost))))))),
     h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Sprint count: ' + T.buildHrs.toLocaleString() + ' build hours ÷ (' + T.teamWk + ' sprinting developer hrs/wk × 2) = ' + T.sprints + ' two-week sprint' + (T.sprints === 1 ? '' : 's') + '. Sprinting developers are Developers and Integration Developers.'),
     null));
+  { const ac = altCard(d, E, estAlts(E)); if (ac) out.push(ac); }
   if (M.gaps.length) out.push(h('div', { class: 'card est-gap' }, h('h2', {}, 'Target Gap'), h('p', { class: 'hint' }, 'The plan above is the bottom-up estimate. It has not been changed to fit your target. Pick an option and tell me, and I will rebuild it.'),
     h('ul', { class: 'est-ul' }, M.gaps.map(x => h('li', {}, x))),
     A_(E.gap).length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Option', 'What changes', 'Cost impact', 'Timeline impact'].map(x => h('th', {}, x)))), h('tbody', {}, E.gap.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, g.what_changes), h('td', {}, g.cost_impact), h('td', {}, g.timeline_impact)))))) : h('p', { class: 'small muted' }, 'Options could not be generated. Use Delete the estimate and create a new one to retry.')));
