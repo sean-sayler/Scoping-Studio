@@ -128,6 +128,7 @@ After the first plan, if staffed hours differ from work-item hours by more than 
 12. Salesforce Help was consulted (articles and searches counted).
 13. Supporting documents were read, with scope gaps and conflicts listed.
 14. Sprint count against the range for the project's complexity.
+15. Scope confidence is at least 70% (section 11).
 
 Target-date and budget gaps are reported separately. The app describes options (add resources, defer scope, move the date or budget) with plain-number impacts, and does not change the plan.
 
@@ -137,3 +138,24 @@ Target-date and budget gaps are reported separately. The app describes options (
 - Totals are read back and compared with the app (hours equal, cost within $1).
 - **Sync Sheet** pulls the sheet's rows into the plan: the team (workstream, role, location, weekly hours), the phase lengths from the sheet's phase labels (sprints, UAT, training and so on), and the totals. The summary, team structure and timeline all update. A warning shows when the sheet no longer matches the estimate.
 - **Delete** renames the sheet to `DEPRECATED – …`, unlinks it and clears the estimate. **New** works only when no estimate exists.
+
+## 11. Scope confidence
+
+A 0 to 100% gauge for the risk of being under-staffed. It is computed, not judged by Claude, and recalculates when work items change, an alternative is adopted, or the sheet is synced (the sheet's weekly hours are what is tested).
+
+Each area compares staffed hours of the relevant roles in the relevant phases with the work-item hours that need them:
+
+| Area | Work items | Staffed hours counted | Weight |
+|---|---|---|---|
+| Core build | Configuration, Development, Data Migration | Developers and architects in Sprinting (not the Integration workstream when integration work exists) | 30 |
+| Integration build | Integration | Builders on the Integration workstream in Sprinting | 10 |
+| Discovery & Design | Discovery & Design | BA, architects, developers in Mobilization and Discovery | 15 |
+| Testing | Testing | QA / Tester from Sprinting to UAT, BA in E2E and UAT | 15 |
+| Training & Change | Training/Change | Change Management Lead (UAT, Training), BA and Solution Architect (Training) | 5 |
+| Deployment & Support | Deployment & Support | Developers, architects and QA in Deployment and Support | 10 |
+| Governance | PM/Governance | PM, Consulting Manager, Delivery Director, whole project | 10 |
+| Target date | All build work | Build hours deliverable in the weeks before the target go-live (only when a target is set) | 5 |
+
+Areas with no work are dropped and the weights renormalized. Area score from coverage r (staffed / needed): 100 at r of 1.10 or more, 85 at exactly 1.00 (no contingency is added, so an exact fit is good, not certain), 0 at 0.70 or less, linear in between. The overall score is the weighted average minus structure penalties: PM below the ratio (4), QA below the ratio (3), one point per missing required role (up to 3). Bands: 85 and above High, 70 to 84 Moderate, below 70 Low.
+
+Suggestions are resourcing moves only: raise a person from 20 to 40 hrs/wk, or add a role for the weak area. Each is simulated on its own (the plan is cloned and recalculated), kept when it gains at least 1 point, and shown with its point gain, cost change and duration change, ranked by gain. They are advisory: with a sheet, make the change in the sheet and Sync.
