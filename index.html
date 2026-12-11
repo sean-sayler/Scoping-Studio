@@ -1428,7 +1428,13 @@ function estCalc(E) {
   const allocAt = (r, k) => { const f = fixedAlloc(r); if (f) return f; return (r.ramp_at && r.start_alloc === 20 && phIdx(k) >= phIdx(r.ramp_at)) ? 40 : r.start_alloc; };
   const alive = (r, k) => phIdx(k) <= phIdx(r.end_after);
   const teamWk = res.filter(r => isTeam(r) && alive(r, 'sprints')).reduce((a, r) => a + allocAt(r, 'sprints'), 0);
-  const sprints = plan.sprints_fixed != null ? plan.sprints_fixed : (buildHrs > 0 && teamWk > 0 ? Math.ceil(buildHrs / (teamWk * 2)) : 0);
+  /* integration work always runs in parallel with the rest of the build: the sprint count is the longer of the two streams */
+  const isIntWs = r => S_(r.workstream).trim().toLowerCase() === 'integration';
+  const intHrs = E.items.filter(i => i.category === 'Integration').reduce((a, i) => a + i.hours, 0), restHrs = buildHrs - intHrs;
+  const wkOf = f => res.filter(r => isTeam(r) && alive(r, 'sprints') && f(r)).reduce((a, r) => a + allocAt(r, 'sprints'), 0);
+  const intWk = wkOf(isIntWs), restWk = wkOf(r => !isIntWs(r)); const parallel = intHrs > 0 && restHrs > 0 && intWk > 0 && restWk > 0;
+  const sCore = restWk > 0 ? Math.ceil(restHrs / (restWk * 2)) : 0, sInt = intWk > 0 ? Math.ceil(intHrs / (intWk * 2)) : 0;
+  const sprints = plan.sprints_fixed != null ? plan.sprints_fixed : (buildHrs > 0 && teamWk > 0 ? (parallel ? Math.max(sCore, sInt) : Math.ceil(buildHrs / (teamWk * 2))) : 0);
   const dur = { ...PDEF, ...plan.phases }; let wk = 1; const phases = [];
   PH.forEach(([k, name, g]) => { const w = k === 'sprints' ? sprints * 2 : dur[k]; phases.push({ key: k, name, group: g, weeks: w, start: wk, end: wk + w - 1 }); wk += w; });
   const total = wk - 1; const pOf = k => phases.find(p => p.key === k);
@@ -1446,13 +1452,14 @@ function estCalc(E) {
     return { name: n, weeks: wks, start: first ? first.start : 0, end: last ? last.end : 0, hours, cost }; });
   const hours = res.reduce((a, r) => a + r.hours, 0), cost = res.reduce((a, r) => a + r.cost, 0);
   const itemHrs = E.items.reduce((a, i) => a + i.hours, 0);
-  const T = { hours, cost, blended: hours ? cost / hours : 0, weeks: total, team: res.length, sprints, teamWk, buildHrs, itemHrs };
+  const T = { hours, cost, blended: hours ? cost / hours : 0, weeks: total, team: res.length, sprints, teamWk, buildHrs, itemHrs, intHrs, restHrs, intWk, restWk, sCore, sInt, parallel };
   /* checks (guidelines section 8) */
   const C = []; const add = (ok, text) => C.push({ ok, text }); const V = [];
   const byRole = k => res.filter(r => r.delivery_role === k);
   const badAlloc = res.filter(r => { const f = fixedAlloc(r); if (f) return false; const vals = new Set(r.weekly.filter(x => x)); return [...vals].some(x => x !== 20 && x !== 40); });
   const stepdown = res.filter(r => { const nz = r.weekly.filter(x => x); return nz.some((x, i) => i && x < nz[i - 1]) || r.weekly.slice(0, r.lastWeek).some(x => !x); });
   add(!badAlloc.length && !stepdown.length, badAlloc.length || stepdown.length ? 'Allocation problems: ' + [...badAlloc, ...stepdown].map(r => r.delivery_role).join(', ') : 'Every allocation is 20 or 40 (Delivery Director 5, Consulting Manager 10) with no step-downs.');
+  add(!(intHrs > 0 && intWk === 0), intHrs > 0 ? (intWk > 0 ? 'Integration work (' + intHrs.toLocaleString() + ' hrs) runs in parallel with the core build, with ' + intWk + ' builder hrs/wk on the Integration workstream.' : 'Integration work (' + intHrs.toLocaleString() + ' hrs) has no builder on the Integration workstream, so it cannot run in parallel. Add an Integration Developer with the Integration workstream.') : 'There is no integration work to run in parallel.');
   const noRate = res.filter(r => r.rate == null); add(!noRate.length, noRate.length ? 'Not on the Rate Card: ' + noRate.map(r => r.delivery_role + ' / ' + r.location).join(', ') : 'Every Role and Location pair exists on the Rate Card and uses its rate.');
   const REQ = ['Delivery Director', 'Consulting Manager', 'Project Manager', 'Business Analyst', 'Solution Architect', 'Developer', 'QA / Tester']; const miss = REQ.filter(k => !byRole(k).length);
   const dr = (E.notes && E.notes.drivers) || {}; const trig = [];
@@ -1569,13 +1576,14 @@ PRINCIPLES
 - Accuracy over speed. There is no target length: the schedule is whatever the body of work realistically needs, given this team. Do not change the team to shorten it. If the build is large, sprints get longer. Offer ways to shorten it separately, as parallel_options (below), for the person to accept or ignore.
 - Proportional. The staffed hours should track the work-item hours. Total work-item hours: ${itemHrs}. Aim for total staffed hours within about 15% of that, by choosing allocations, not by padding. If the team the person chose is clearly too large or too small for the work, say so in notes.
 - Consistent. Everyone starts in Week 1 at ONE allocation (20 or 40 hrs/wk) and stays at it until the last week. No ramp-ups, step-downs or early roll-offs. Delivery Director (5) and Consulting Manager (10) are fixed by the app; give them start_alloc 20. Use 40 for anyone full-time on this project and 20 only where the role is not full-time (for example Project Manager on a small team, Business Analyst, QA with little testing).
-- The Solution Architect, Technical Architect, Developer and Integration Developer are all hands-on configuration and build roles. The app computes the number of 2-week sprints as build hours / (hands-on build team weekly hours x 2), rounded up, so their allocations drive the sprint count.
+- The Solution Architect, Technical Architect, Developer and Integration Developer are all hands-on configuration and build roles. The app computes 2-week sprints from their allocations, so those allocations drive the sprint count.
+- Integration work ALWAYS runs in parallel with the rest of the build. The builders whose workstream is Integration work only on the Integration hours, everyone else builds the rest, and the sprint count is the longer of the two streams. If there are Integration hours and nobody on the Integration workstream, the app adds an Integration Developer at 40 hrs/wk. Size the allocations of the Integration builders to the Integration hours.
 - Ratios, as guidance for allocations: Project Manager 20 hrs/wk for one build workstream with up to 4 developers, 40 for 2+ workstreams or more than 4 developers. QA / Tester: 1 per 2 to 3 developers. If the scope needs a role the team lacks (for example integrations but no Integration Developer, or a migration but nobody on it), say so in notes. Do not add it.
 
 TEAM (fixed; use each ref exactly)
 ${teamRef(E).map(t => t.ref + ': ' + t.delivery_role + ' | workstream: ' + t.workstream + ' | ' + t.location).join('\n')}
 
-PARALLEL OPTIONS (separate from the team above). List up to 3 optional builders (delivery_role Developer or Integration Developer), in the order they should be added, who would let build work run in parallel with this team. Include one only when there is a distinct stream of build work that is independent of the others (for example integration, data migration or a separate custom development track), is large enough to keep that person busy for several sprints, and is not blocked by work the team must finish first. Give the workstream (exactly one of: ${WS.join(', ')}), a purpose that names the work, and start_alloc (40 unless the stream is small). If there is no independent parallel work, return an empty list and say why in parallel_note. The app shows these only when the plan runs past the usual sprint range for the project's complexity (low 3 to 4 sprints, medium 5 to 7, high 7 or more).
+PARALLEL OPTIONS (separate from the team above). List up to 3 optional builders (delivery_role Developer or Integration Developer), in the order they should be added, who would let build work run in parallel with this team. Integration is already covered (it always runs in parallel), so do not propose an integration builder. Include one only when there is a distinct stream of build work that is independent of the others (for example integration, data migration or a separate custom development track), is large enough to keep that person busy for several sprints, and is not blocked by work the team must finish first. Give the workstream (exactly one of: ${WS.join(', ')}), a purpose that names the work, and start_alloc (40 unless the stream is small). If there is no independent parallel work, return an empty list and say why in parallel_note. The app shows these only when the plan runs past the usual sprint range for the project's complexity (low 3 to 4 sprints, medium 5 to 7, high 7 or more).
 
 PHASES (keys): mob (Mobilization, default 1 wk), dd (Discovery & Design, default 4), sprints (computed by the app), e2e (E2E Testing, default 2), uat (default 2), training (default 1), deploy (Deployment, default 2), support (Hypercare, default 2).
 Scale the non-sprint durations up, and say why in notes, for multiple countries/markets, multiple personas, several integrations or a large data migration. UAT in particular should grow with personas and markets. Every week is a working week.
@@ -1585,7 +1593,7 @@ ${inputsText(E.inputs)}
 
 WORK ITEM HOURS BY CATEGORY
 ${ICATS.map(c => c + ': ' + (by[c] || 0)).join('\n')}
-Build hours (Configuration + Development + Integration + Data Migration): ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0)}
+Build hours (Configuration + Development + Integration + Data Migration): ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0)} (Integration stream, which runs in parallel: ${by['Integration'] || 0}; everything else: ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0) - (by['Integration'] || 0)})
 
 COMPLEXITY DRIVERS FOUND: ${JSON.stringify(DR)}
 ${fb ? '\nREVIEW OF YOUR PREVIOUS PLAN\n' + fb + '\n' : ''}
@@ -1622,6 +1630,8 @@ function normPlan(o, E) {
   const al = {}; A_(o.allocations).forEach(x => { al[S_(x.ref).toUpperCase()] = Number(x.start_alloc) === 40 ? 40 : 20; });
   const isB = r => ['Developer', 'Integration Developer', 'Solution Architect', 'Technical Architect'].includes(r);
   const resources = teamRef(E).map(t => ({ id: uid(), delivery_role: t.delivery_role, workstream: wsNorm(t.workstream), location: t.location, start_alloc: al[t.ref] || (isB(t.delivery_role) ? 40 : 20), start_reason: '', purpose: 'Chosen in the team structure', ramp_at: null, ramp_reason: '', end_after: 'support' }));
+  { const ih = E.items.filter(i => i.category === 'Integration').reduce((a, i) => a + i.hours, 0), BR = ['Developer', 'Integration Developer', 'Solution Architect', 'Technical Architect'];
+    if (ih > 0 && !resources.some(r => BR.includes(r.delivery_role) && S_(r.workstream).trim().toLowerCase() === 'integration')) resources.push({ id: uid(), delivery_role: 'Integration Developer', workstream: 'Integration', location: DROLES['Integration Developer'][1], start_alloc: 40, start_reason: '', purpose: 'Integration work runs in parallel with the rest of the build', ramp_at: null, ramp_reason: '', end_after: 'support', auto: true }); }
   const bo = ['Developer', 'Integration Developer'];
   const options = A_(o.parallel_options).map(r => { const role = bo.find(x => x.toLowerCase() === S_(r.delivery_role).toLowerCase()); const ws = S_(r.workstream).trim(); return role && ws ? { delivery_role: role, workstream: wsNorm(ws), start_alloc: Number(r.start_alloc) === 20 ? 20 : 40, purpose: S_(r.purpose).trim() } : null; }).filter(Boolean).slice(0, 3);
   return { phases, phase_reasons: [], resources, options, parallel_note: S_(o.parallel_note).trim(), notes: A_(o.notes).map(S_).filter(Boolean) };
@@ -1775,7 +1785,7 @@ function estResults(d, E, live) {
     h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['Phase', 'Weeks', 'Hours', 'Cost'].map(x => h('th', {}, x)))),
       h('tbody', {}, M.grp.map(g => h('tr', {}, h('td', {}, h('b', {}, g.name)), h('td', {}, String(g.weeks)), h('td', {}, g.hours.toLocaleString()), h('td', {}, usd(g.cost)))),
         h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, h('b', {}, String(T.weeks))), h('td', {}, h('b', {}, T.hours.toLocaleString())), h('td', {}, h('b', {}, usd(T.cost))))))),
-    h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Sprint count: ' + T.buildHrs.toLocaleString() + ' build hours ÷ (' + T.teamWk + ' sprinting developer hrs/wk × 2) = ' + T.sprints + ' two-week sprint' + (T.sprints === 1 ? '' : 's') + '. Sprinting developers are Developers and Integration Developers.'),
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, T.parallel ? 'Sprint count: the longer of the core build (' + T.restHrs.toLocaleString() + ' hrs ÷ (' + T.restWk + ' hrs/wk × 2) = ' + T.sCore + ' sprints) and the integration work, which runs in parallel (' + T.intHrs.toLocaleString() + ' hrs ÷ (' + T.intWk + ' hrs/wk × 2) = ' + T.sInt + ' sprints) = ' + T.sprints + ' two-week sprints.' : 'Sprint count: ' + T.buildHrs.toLocaleString() + ' build hours ÷ (' + T.teamWk + ' hands-on build hrs/wk × 2) = ' + T.sprints + ' two-week sprint' + (T.sprints === 1 ? '' : 's') + '.'),
     null));
   { const ac = altCard(d, E, estAlts(E)); if (ac) out.push(ac); }
   if (M.gaps.length) out.push(h('div', { class: 'card est-gap' }, h('h2', {}, 'Target Gap'), h('p', { class: 'hint' }, 'The plan above is the bottom-up estimate. It has not been changed to fit your target. Pick an option and tell me, and I will rebuild it.'),

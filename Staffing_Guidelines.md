@@ -67,7 +67,8 @@ Anyone beyond the baseline must have a stated **purpose**: a distinct skill, a s
 | Support (hypercare) | 2 wks | |
 
 - Scale the non-sprint phases up, with the reason noted, for multiple countries or markets, multiple personas, several integrations or a large data migration.
-- **Sprint count** = build hours ÷ (hands-on build team weekly hours × 2), rounded up. Build hours are Configuration + Development + Integration + Data Migration. After a sheet sync, the sheet's sprint count is used instead.
+- **Integration work always runs in parallel** with the rest of the build. Builders on the Integration workstream work only the Integration hours, and everyone else builds the rest. If there are Integration hours and nobody is on the Integration workstream, the app adds an Integration Developer at 40 hrs/wk (noted in the team structure). A check flags it if integration work has no builder to run in parallel.
+- **Sprint count** = the longer of two streams, each as hours ÷ (that stream's weekly build hours × 2), rounded up: the core build (Configuration + Development + Data Migration) and the integration stream. With no separate integration stream, it is all build hours ÷ (build team weekly hours × 2). After a sheet sync, the sheet's sprint count is used instead.
 - Every week is a working week. Week columns run consecutively from the start date.
 
 ## 6. Rates and role mapping
