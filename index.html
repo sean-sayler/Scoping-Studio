@@ -1329,6 +1329,9 @@ const PH = [['mob', 'Mobilization', 0], ['dd', 'Discovery & Design', 0], ['sprin
 const PGROUP = ['Discovery & Design', 'Sprinting', 'Readiness', 'Hypercare'];
 const PDEF = { mob: 1, dd: 4, e2e: 2, uat: 2, training: 1, deploy: 2, support: 2 };
 const DEF_TEAM = [['Delivery Director', 'Cross-Workstream'], ['Consulting Manager', 'Cross-Workstream'], ['Project Manager', 'Cross-Workstream'], ['Business Analyst', 'Configuration'], ['Solution Architect', 'Configuration'], ['Developer', 'Configuration'], ['QA / Tester', 'QA and Testing']];
+const WS = ['Cross-Workstream', 'Configuration', 'Integration', 'Data Migration', 'QA and Testing'];
+const wsNorm = x => { const t = S_(x).trim(), k = t.toLowerCase(), hit = WS.find(w => w.toLowerCase() === k); if (hit) return hit;
+  return /integrat/.test(k) ? 'Integration' : /migrat|data load/.test(k) ? 'Data Migration' : /\bqa\b|test/.test(k) ? 'QA and Testing' : /cross|manag|govern|\bpm\b|project/.test(k) ? 'Cross-Workstream' : 'Configuration'; };
 const defTeam = () => DEF_TEAM.map(([r, w]) => ({ id: uid(), delivery_role: r, workstream: w, location: DROLES[r][1] }));
 const BAND = { low: [3, 4], medium: [5, 7], high: [7, null] };
 const bandTxt = b => b[1] == null ? b[0] + '+' : b[0] + ' to ' + b[1];
@@ -1342,7 +1345,7 @@ const addWeeks = (iso, w) => { const [y, m, dd] = iso.split('-').map(Number); re
 
 function estOf(d) {
   if (!d.est) d.est = { inputs: { start: '', clouds: S.cur.impl || '', folder: '', target: '', budget: '', personas: '', markets: '', languages: '', migration: '', clientRoles: '' }, items: [], plan: null, rates: null, notes: null, gap: null, at: 0 };
-  if (!d.est.team) d.est.team = defTeam();
+  if (!d.est.team) d.est.team = defTeam(); if (!d.est.plan) d.est.team.forEach(t => { t.workstream = wsNorm(t.workstream); });
   return d.est;
 }
 const estSave = () => queueDraft();
@@ -1570,7 +1573,7 @@ PRINCIPLES
 TEAM (fixed; use each ref exactly)
 ${teamRef(E).map(t => t.ref + ': ' + t.delivery_role + ' | workstream: ' + t.workstream + ' | ' + t.location).join('\n')}
 
-PARALLEL OPTIONS (separate from the team above). List up to 3 optional builders (delivery_role Developer or Integration Developer), in the order they should be added, who would let build work run in parallel with this team. Include one only when there is a distinct stream of build work that is independent of the others (for example integration, data migration or a separate custom development track), is large enough to keep that person busy for several sprints, and is not blocked by work the team must finish first. Give the workstream, a purpose that names the work, and start_alloc (40 unless the stream is small). If there is no independent parallel work, return an empty list and say why in parallel_note. The app shows these only when the plan runs past the usual sprint range for the project's complexity (low 3 to 4 sprints, medium 5 to 7, high 7 or more).
+PARALLEL OPTIONS (separate from the team above). List up to 3 optional builders (delivery_role Developer or Integration Developer), in the order they should be added, who would let build work run in parallel with this team. Include one only when there is a distinct stream of build work that is independent of the others (for example integration, data migration or a separate custom development track), is large enough to keep that person busy for several sprints, and is not blocked by work the team must finish first. Give the workstream (exactly one of: ${WS.join(', ')}), a purpose that names the work, and start_alloc (40 unless the stream is small). If there is no independent parallel work, return an empty list and say why in parallel_note. The app shows these only when the plan runs past the usual sprint range for the project's complexity (low 3 to 4 sprints, medium 5 to 7, high 7 or more).
 
 PHASES (keys): mob (Mobilization, default 1 wk), dd (Discovery & Design, default 4), sprints (computed by the app), e2e (E2E Testing, default 2), uat (default 2), training (default 1), deploy (Deployment, default 2), support (Hypercare, default 2).
 Scale the non-sprint durations up, and say why in notes, for multiple countries/markets, multiple personas, several integrations or a large data migration. UAT in particular should grow with personas and markets. Every week is a working week.
@@ -1616,9 +1619,9 @@ function normPlan(o, E) {
   const phases = {}; Object.keys(PDEF).forEach(k => { const n = Math.round(Number(o.phases && o.phases[k])); phases[k] = isFinite(n) && n >= 1 && n <= 26 ? n : PDEF[k]; });
   const al = {}; A_(o.allocations).forEach(x => { al[S_(x.ref).toUpperCase()] = Number(x.start_alloc) === 40 ? 40 : 20; });
   const isB = r => ['Developer', 'Integration Developer', 'Solution Architect', 'Technical Architect'].includes(r);
-  const resources = teamRef(E).map(t => ({ id: uid(), delivery_role: t.delivery_role, workstream: t.workstream, location: t.location, start_alloc: al[t.ref] || (isB(t.delivery_role) ? 40 : 20), start_reason: '', purpose: 'Chosen in the team structure', ramp_at: null, ramp_reason: '', end_after: 'support' }));
+  const resources = teamRef(E).map(t => ({ id: uid(), delivery_role: t.delivery_role, workstream: wsNorm(t.workstream), location: t.location, start_alloc: al[t.ref] || (isB(t.delivery_role) ? 40 : 20), start_reason: '', purpose: 'Chosen in the team structure', ramp_at: null, ramp_reason: '', end_after: 'support' }));
   const bo = ['Developer', 'Integration Developer'];
-  const options = A_(o.parallel_options).map(r => { const role = bo.find(x => x.toLowerCase() === S_(r.delivery_role).toLowerCase()); const ws = S_(r.workstream).trim(); return role && ws ? { delivery_role: role, workstream: ws, start_alloc: Number(r.start_alloc) === 20 ? 20 : 40, purpose: S_(r.purpose).trim() } : null; }).filter(Boolean).slice(0, 3);
+  const options = A_(o.parallel_options).map(r => { const role = bo.find(x => x.toLowerCase() === S_(r.delivery_role).toLowerCase()); const ws = S_(r.workstream).trim(); return role && ws ? { delivery_role: role, workstream: wsNorm(ws), start_alloc: Number(r.start_alloc) === 20 ? 20 : 40, purpose: S_(r.purpose).trim() } : null; }).filter(Boolean).slice(0, 3);
   return { phases, phase_reasons: [], resources, options, parallel_note: S_(o.parallel_note).trim(), notes: A_(o.notes).map(S_).filter(Boolean) };
 }
 const safeDocUrlAny = v => { try { return new URL(S_(v).trim()).protocol === 'https:'; } catch (e) { return false; } };
@@ -1941,11 +1944,11 @@ const locOpts = (E, cur) => { const z = new Set(['US (Torrent)', 'GUA (Torrent)'
 function teamCard(d, E) {
   const st = S.est || {}, T = E.team, ro = !!st.busy;
   const rows = T.map(t => ro ? h('tr', {}, h('td', {}, t.workstream), h('td', {}, t.delivery_role), h('td', {}, t.location), h('td', {}, ''))
-    : h('tr', {}, h('td', {}, itemCell(t, 'workstream', 'txt')),
+    : h('tr', {}, h('td', {}, itemCell(t, 'workstream', 'sel', WS)),
       h('td', {}, itemCell(t, 'delivery_role', 'sel', Object.keys(DROLES), prev => { if (t.location === DROLES[prev][1]) t.location = DROLES[t.delivery_role][1]; estSave(); renderPage(); })),
       h('td', {}, itemCell(t, 'location', 'sel', locOpts(E, t.location))),
       h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove resource', onclick: () => { T.splice(T.indexOf(t), 1); estSave(); renderPage(); } }, '×'))));
-  return cc('est-team', 'Team Structure', h('p', { class: 'hint' }, 'The default team from the staffing guidelines. Click into any cell to change a workstream, role or location, and add or remove people. The estimate, sprints and timeline are built from this team. Each role and location must be on the Rate Card.'),
+  return cc('est-team', 'Team Structure', h('p', { class: 'hint' }, 'The default team from the staffing guidelines. Click into any cell to change a workstream, role or location (the staffing sheet starts with one of five standard workstreams, and you can rename them there later), and add or remove people. The estimate, sprints and timeline are built from this team. Each role and location must be on the Rate Card.'),
     h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl est-tbl' }, h('colgroup', {}, ['34%', '30%', '28%', '8%'].map(w => h('col', { style: 'width:' + w }))), h('thead', {}, h('tr', {}, ['Workstream', 'Role', 'Location', ''].map(x => h('th', {}, x)))), h('tbody', {}, rows))),
     ro ? null : h('div', { class: 'row', style: 'margin-top:10px;gap:8px' }, h('button', { class: 'btn sm', onclick: () => { T.push({ id: uid(), delivery_role: 'Developer', workstream: 'Configuration', location: DROLES['Developer'][1] }); estSave(); renderPage(); } }, 'Add Resource'),
       h('button', { class: 'btn sm', onclick: () => askConfirm('Reset the team to the default from the staffing guidelines? Your changes to the team are lost.', () => { E.team = defTeam(); estSave(); renderPage(); }, 'Reset') }, 'Reset to Default Team')));

@@ -23,7 +23,7 @@ This is the rule set the Staffing Estimator applies today, written out from the 
 
 ## 3. Roles
 
-**The team is an input.** Before an estimate is created, the Team Structure table starts with the default team below. You can change any workstream, role or location, and add or remove people. The estimate is built from that team: Claude does not add, remove or rename anyone. It only sets each person's allocation (20 or 40), the phase durations and optional parallel builders, and notes when the scope seems to need a role the team lacks. Each role and location must be on the Rate Card, and the team needs at least one hands-on build role. After the estimate exists, the team comes from the staffing sheet.
+**The team is an input.** Before an estimate is created, the Team Structure table starts with the default team below. You can change any workstream, role or location, and add or remove people. The estimate is built from that team: Claude does not add, remove or rename anyone. It only sets each person's allocation (20 or 40), the phase durations and optional parallel builders, and notes when the scope seems to need a role the team lacks. Each role and location must be on the Rate Card, and the team needs at least one hands-on build role. Workstream is one of five standard labels when the sheet is first created: Cross-Workstream, Configuration, Integration, Data Migration, QA and Testing. You can rename them in the sheet afterwards. After the estimate exists, the team comes from the staffing sheet.
 
 **Baseline team (every project):** Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, Developer, QA / Tester. One of each.
 
