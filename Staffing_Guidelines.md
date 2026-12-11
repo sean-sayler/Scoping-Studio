@@ -23,6 +23,8 @@ This is the rule set the Staffing Estimator applies today, written out from the 
 
 ## 3. Roles
 
+**The team is an input.** Before an estimate is created, the Team Structure table starts with the default team below. You can change any workstream, role or location, and add or remove people. The estimate is built from that team: Claude does not add, remove or rename anyone. It only sets each person's allocation (20 or 40), the phase durations and optional parallel builders, and notes when the scope seems to need a role the team lacks. Each role and location must be on the Rate Card, and the team needs at least one hands-on build role. After the estimate exists, the team comes from the staffing sheet.
+
 **Baseline team (every project):** Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, Developer, QA / Tester. One of each.
 
 **Added only when the scope calls for it:**
@@ -132,5 +134,5 @@ Target-date and budget gaps are reported separately. The app describes options (
 
 - Creating an estimate also creates the Google Sheet from the template, in the folder you give, named `Client – Implementation – Estimate – v1 – date`.
 - Totals are read back and compared with the app (hours equal, cost within $1).
-- **Sync Sheet** pulls the sheet's rows into the plan. A warning shows when the sheet no longer matches the estimate.
+- **Sync Sheet** pulls the sheet's rows into the plan: the team (workstream, role, location, weekly hours), the phase lengths from the sheet's phase labels (sprints, UAT, training and so on), and the totals. The summary, team structure and timeline all update. A warning shows when the sheet no longer matches the estimate.
 - **Delete** renames the sheet to `DEPRECATED – …`, unlinks it and clears the estimate. **New** works only when no estimate exists.
