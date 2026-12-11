@@ -1517,8 +1517,8 @@ function confCore(E, M) {
   const dem = cats => E.items.filter(i => cats.includes(i.category)).reduce((a, i) => a + i.hours, 0);
   const ro = (...n) => r => n.includes(r.delivery_role); const hasInt = T.intHrs > 0;
   const A = [
-    { key: 'core', name: 'Core build', basis: 'Developers and architects, Sprinting' + (hasInt ? ' (excluding the Integration workstream)' : ''), need: hasInt ? T.restHrs : T.buildHrs, have: cap(r => BLD(r) && !(hasInt && isInt(r)), ['sprints']), w: 30 },
-    { key: 'int', name: 'Integration build', basis: 'Builders on the Integration workstream, Sprinting', need: T.intHrs, have: cap(r => BLD(r) && isInt(r), ['sprints']), w: 10 },
+    { key: 'core', name: 'Core Build', basis: 'Developers and architects, Sprinting' + (hasInt ? ' (excluding the Integration workstream)' : ''), need: hasInt ? T.restHrs : T.buildHrs, have: cap(r => BLD(r) && !(hasInt && isInt(r)), ['sprints']), w: 30 },
+    { key: 'int', name: 'Integration Build', basis: 'Builders on the Integration workstream, Sprinting', need: T.intHrs, have: cap(r => BLD(r) && isInt(r), ['sprints']), w: 10 },
     { key: 'dd', name: 'Discovery & Design', basis: 'Business Analyst, architects and developers, Mobilization and Discovery', need: dem(['Discovery & Design']), have: cap(ro('Business Analyst', 'Solution Architect', 'Technical Architect', 'Developer', 'Integration Developer'), ['mob', 'dd']), w: 15 },
     { key: 'ttc', name: 'Testing, Training & Change', basis: 'QA / Tester in Sprinting (SIT), E2E, UAT and Training at full weight; everyone else in E2E, UAT and Training at half weight', need: dem(['Testing', 'Training/Change']), have: cap(ro('QA / Tester'), ['sprints', 'e2e', 'uat', 'training']) + 0.5 * cap(r => r.delivery_role !== 'QA / Tester', ['e2e', 'uat', 'training']), w: 20 },
     { key: 'ds', name: 'Deployment & Support', basis: 'Developers, architects and QA, Deployment and Support', need: dem(['Deployment & Support']), have: cap(r => BLD(r) || r.delivery_role === 'QA / Tester', ['deploy', 'support']), w: 10 },
@@ -1528,7 +1528,7 @@ function confCore(E, M) {
     const [y, m, d] = I.target.split('-').map(Number), tg = new Date(y, m - 1, d), wks = Math.floor((tg - addWeeks(I.start, 0)) / (7 * 864e5));
     const fixed = M.phases.filter(p => p.key !== 'sprints' && p.start <= (ph('deploy') || {}).end).reduce((a, p) => a + p.weeks, 0);
     const wk = res.filter(BLD).reduce((a, r) => a + (r.weekly[ph('sprints').start - 1] || 0), 0);
-    A.push({ key: 'tgt', name: 'Target date', basis: 'Build hours the team can deliver in the weeks left before the target go-live', need: T.buildHrs, have: Math.max(0, wks - fixed) * wk, w: 5 });
+    A.push({ key: 'tgt', name: 'Target Date', basis: 'Build hours the team can deliver in the weeks left before the target go-live', need: T.buildHrs, have: Math.max(0, wks - fixed) * wk, w: 5 });
   }
   A.forEach(a => { a.on = a.need > 0; a.r = a.on ? a.have / a.need : 1; a.score = a.on ? Math.round(confPts(a.r)) : 100; });
   const on = A.filter(a => a.on), wsum = on.reduce((a, x) => a + x.w, 0) || 1;
