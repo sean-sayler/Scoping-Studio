@@ -37,7 +37,7 @@ This is the rule set the Staffing Estimator applies today, written out from the 
 | DevOps Engineer | Complex release management (multiple orgs or sandboxes, CI/CD) |
 | Practice Lead | Only if the user asks |
 
-Everyone on the project contributes to SIT, UAT, training and change management, so a dedicated Change Management Lead is never required. The app only notes that one is worth considering.
+Everyone on the project contributes to SIT, UAT, training and change management (QA / Tester carries the most of it, so the confidence score weights QA hours fully and everyone else's at half), so a dedicated Change Management Lead is never required. The app only notes that one is worth considering.
 
 Anyone beyond the baseline must have a stated **purpose**: a distinct skill, a separate workstream, or work the existing people cannot absorb. The app flags people without one.
 
@@ -152,7 +152,7 @@ Each area compares staffed hours of the relevant roles in the relevant phases wi
 | Core build | Configuration, Development, Data Migration | Developers and architects in Sprinting (not the Integration workstream when integration work exists) | 30 |
 | Integration build | Integration | Builders on the Integration workstream in Sprinting | 10 |
 | Discovery & Design | Discovery & Design | BA, architects, developers in Mobilization and Discovery | 15 |
-| Testing, Training & Change | Testing, Training/Change | Every resource in E2E, UAT and Training, plus QA / Tester in Sprinting (SIT) | 20 |
+| Testing, Training & Change | Testing, Training/Change | QA / Tester hours in Sprinting (SIT), E2E, UAT and Training count in full; every other resource's hours in E2E, UAT and Training count at half | 20 |
 | Deployment & Support | Deployment & Support | Developers, architects and QA in Deployment and Support | 10 |
 | Governance | PM/Governance | PM, Consulting Manager, Delivery Director, whole project | 10 |
 | Target date | All build work | Build hours deliverable in the weeks before the target go-live (only when a target is set) | 5 |
