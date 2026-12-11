@@ -1473,8 +1473,8 @@ function estCalc(E) {
   if (dr.integrations > 0) { if (!byRole('Technical Architect').length) trig.push('Technical Architect'); if (!byRole('Integration Developer').length) trig.push('Integration Developer'); }
   if (dr.migration && !res.some(r => r.delivery_role === 'Developer' && /migrat/i.test(r.workstream))) trig.push('Data Migration Developer');
   if (dr.multi_org_cicd && !byRole('DevOps Engineer').length) trig.push('DevOps Engineer');
-  add(!miss.length && !trig.length, miss.length || trig.length ? 'Roles missing: ' + [...miss, ...trig].join(', ') : 'Required roles are present, including roles triggered by the scope.');
-  T.rolesMiss = [...miss, ...trig];
+  add(!miss.length, miss.length ? 'Baseline roles missing: ' + miss.join(', ') : 'Baseline roles are present.' + (trig.length ? ' Not staffed: ' + trig.join(', ') + '. Add these only if that work is in scope; they do not affect the confidence score.' : ''));
+  T.rolesMiss = miss;
   if ((dr.markets > 1 || dr.personas > 3 || dr.adoption_risk === 'high') && !byRole('Change Management Lead').length) add(true, 'Multiple markets, many personas or high adoption risk: consider a dedicated Change Management Lead. Without one, the whole team covers training and change.');
   const uneven = res.filter(r => { const nz = r.weekly.filter(x => x); return r.lastWeek < total || new Set(nz).size > 1 || r.weekly.slice(0, r.lastWeek).some(x => !x); });
   add(!uneven.length, uneven.length ? 'Not staffed consistently from Week 1 to the end: ' + uneven.map(r => r.delivery_role + ' (' + r.workstream + ')').join(', ') + '. Intended only if you changed it in the sheet.' : 'Everyone is staffed from Week 1 to Week ' + total + ' at one allocation.');
@@ -1533,7 +1533,7 @@ function confCore(E, M) {
   A.forEach(a => { a.on = a.need > 0; a.r = a.on ? a.have / a.need : 1; a.score = a.on ? Math.round(confPts(a.r)) : 100; });
   const on = A.filter(a => a.on), wsum = on.reduce((a, x) => a + x.w, 0) || 1;
   const base = on.reduce((a, x) => a + x.score * x.w, 0) / wsum;
-  const pen = []; if (T.pmShort) pen.push(['Project Manager allocation is below the ratio for this team', 4]); if (T.qaShort) pen.push(['QA coverage is below the ratio for the developers', 3]); if (T.rolesMiss && T.rolesMiss.length) pen.push(['Roles missing: ' + T.rolesMiss.join(', '), Math.min(3, T.rolesMiss.length)]);
+  const pen = []; if (T.pmShort) pen.push(['Project Manager allocation is below the ratio for this team', 4]); if (T.qaShort) pen.push(['QA coverage is below the ratio for the developers', 3]);
   const penalty = pen.reduce((a, x) => a + x[1], 0);
   return { areas: on, score: Math.max(0, Math.min(100, Math.round(base - penalty))), pen, penalty };
 }
@@ -1556,7 +1556,6 @@ function estConf(E, M) {
     ['ttc', 'QA / Tester', 'QA and Testing', 20, ['sprints', 'e2e', 'uat']], ['ds', 'Developer', 'Configuration', 20, ['deploy', 'support']], ['tgt', 'Developer', 'Configuration', 40, ['sprints']]];
   const mods = M.res.filter(r => r.delivery_role !== 'Delivery Director' && r.delivery_role !== 'Consulting Manager' && Math.max(...r.weekly) < 40 && Math.max(...r.weekly) > 0).map(r => ({ raise: r.id, r }));
   adds.forEach(([k, role, ws, alloc, keys]) => { if (C.areas.some(a => a.key === k && a.score < 100)) mods.push({ add: { role, ws, alloc, keys, area: k, why: '' } }); });
-  (M.T.rolesMiss || []).forEach(x => { const role = x === 'Data Migration Developer' ? 'Developer' : x; if (DROLES[role]) mods.push({ add: { role, ws: x === 'Data Migration Developer' ? 'Data Migration' : role === 'Integration Developer' ? 'Integration' : role === 'QA / Tester' ? 'QA and Testing' : role === 'Technical Architect' || role === 'DevOps Engineer' ? 'Cross-Workstream' : 'Configuration', alloc: 20, keys: PH.map(p => p[0]), area: '', why: '' } }); });
   const seen = new Set(), canPrice = A_(E.rates && E.rates.rows).length > 0;
   mods.forEach(mod => {
     const E2 = confSim(E, M, mod); if (!E2) return; let M2; try { M2 = estCalc(E2); } catch (e) { return; } if (!M2) return;
