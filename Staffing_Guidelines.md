@@ -1,0 +1,119 @@
+# Staffing Guidelines (as applied by Scoping Studio)
+
+This is the rule set the Staffing Estimator applies today, written out from the app's prompts and checks. It reflects the rules agreed in this project, including the changes after `Staffing_Guidelines_v3`. Where this file and v3 differ, this file is what the app does.
+
+## 1. Principles
+
+1. **Accuracy over speed.** There is no target length. The schedule is whatever the work realistically needs. Never add people to shorten it. A bigger build means longer sprints, not a bigger team.
+2. **Lean.** Staff the fewest people who can reasonably deliver the work.
+3. **Proportional.** Staffed hours should track work-item hours, within about 15%. Get there by choosing headcount and allocation, never by padding.
+4. **Consistent.** Everyone starts in Week 1 at one allocation and stays at it until the last week. No ramp-ups, step-downs or early roll-offs. A person can be changed later in the sheet.
+5. **The staffing sheet is the authority.** Work items only help build the first sheet. Once a sheet exists, edits to the sheet win, and the app syncs from it.
+
+## 2. Work items
+
+- Break the approved Solution Design into work items, sized bottom-up.
+- Categories: Discovery & Design, Configuration, Development, Integration, Data Migration, Testing, Training/Change, Deployment & Support, PM/Governance.
+- Items must cover **all** engagement effort, not only the build, because staffing is checked against their total.
+- Each item has a size (S, M or L), hours and a one-line reason. **Hours are whole multiples of 5.**
+- Sizing is grounded first in Salesforce Help excerpts retrieved live. Decide out-of-the-box vs configuration vs custom build, use the standard data model, and watch for platform limits, licensing and pitfalls the documentation states. Where the docs are silent, use platform knowledge.
+- Complexity drivers come from the supporting documents (data volumes, number of integrations and systems, personas, markets, languages, compliance).
+- Something a supporting document mentions that the Solution Design does not goes to **scope gaps**, not into the items. Source disagreements go to **conflicts**, with the source followed.
+- Anything unconfirmed is a **TBD**. Assumptions are listed. No contingency is added. Never invent rates, client facts, volumes or dates.
+
+## 3. Roles
+
+**Baseline team (every project):** Delivery Director, Consulting Manager, Project Manager, Business Analyst, Solution Architect, Developer, QA / Tester. One of each.
+
+**Added only when the scope calls for it:**
+
+| Role | Added when |
+|---|---|
+| Technical Architect + Integration Developer | There are integrations that need them |
+| Developer (data migration workstream) | Migration is in scope |
+| Change Management Lead | Multiple markets, many personas (more than 3) or high adoption risk |
+| DevOps Engineer | Complex release management (multiple orgs or sandboxes, CI/CD) |
+| Practice Lead | Only if the user asks |
+
+Anyone beyond the baseline must have a stated **purpose**: a distinct skill, a separate workstream, or work the existing people cannot absorb. The app flags people without one.
+
+**Hands-on build roles:** Solution Architect, Technical Architect, Developer and Integration Developer all do configuration and build work.
+
+## 4. Allocation
+
+- Allocations are **20 or 40 hrs/wk**. Delivery Director is fixed at **5**, Consulting Manager at **10**.
+- Prefer one person at 40 over two at 20 when the work is full-time. Use 20 only for roles that are not full-time on this project.
+- Everyone starts in Week 1 and stays to the end of Support.
+
+**Ratios**
+
+- Project Manager: 20 hrs/wk for one build workstream with up to 4 developers. 40 for two or more workstreams or more than 4 developers.
+- QA / Tester: 1 per 2 to 3 developers, at least 1.
+- Business Analyst: 1 per functional workstream.
+
+## 5. Schedule
+
+| Phase | Default | Notes |
+|---|---|---|
+| Mobilization | 1 wk | |
+| Discovery & Design | 4 wks | |
+| Sprinting | computed | 2-week sprints |
+| E2E Testing | 2 wks | |
+| User Acceptance Testing | 2 wks | Grows with personas and markets |
+| Training | 1 wk | |
+| Deployment | 2 wks | |
+| Support (hypercare) | 2 wks | |
+
+- Scale the non-sprint phases up, with the reason noted, for multiple countries or markets, multiple personas, several integrations or a large data migration.
+- **Sprint count** = build hours ÷ (hands-on build team weekly hours × 2), rounded up. Build hours are Configuration + Development + Integration + Data Migration. After a sheet sync, the sheet's sprint count is used instead.
+- Every week is a working week. Week columns run consecutively from the start date.
+
+## 6. Rates and role mapping
+
+Rates come from the Rate Card tab of the template, read at exact values, one per Role and Location pair. Delivery roles map to rate roles like this:
+
+| Delivery role | Rate role | Location |
+|---|---|---|
+| Delivery Director | Delivery Director | US (Torrent) |
+| Consulting Manager | Consulting Manager | US (Torrent) |
+| Project Manager | Project Manager | US (Torrent) |
+| Business Analyst | Business Analyst | US (Torrent) |
+| Solution Architect | Solution Architect | US (Torrent) |
+| Technical Architect | Technical Architect | US (Torrent) |
+| Developer | Developer | US (Torrent) |
+| Integration Developer | Technical Developer | US (Torrent) |
+| QA / Tester | Developer | GUA (Torrent) |
+| DevOps Engineer | Developer | GUA (Torrent) |
+| Change Management Lead | Business Analyst | US (Torrent) |
+| Practice Lead | Practice Lead | US (Torrent) |
+
+A Role and Location pair that is not on the Rate Card is refused on sync.
+
+## 7. Calibration pass
+
+After the first plan, if staffed hours differ from work-item hours by more than 15%, the app runs one corrective pass and keeps whichever plan is closer.
+
+## 8. Checks shown on the estimate
+
+1. Allocations are 20 or 40 (Delivery Director 5, Consulting Manager 10), with no step-downs.
+2. Every Role and Location pair is on the Rate Card.
+3. Required and scope-triggered roles are present.
+4. Change Management Lead is staffed when markets, personas or adoption risk call for it, or the omission is flagged.
+5. Everyone is staffed from Week 1 to the end at one allocation.
+6. Everyone beyond the baseline has a stated purpose.
+7. Project Manager allocation meets the ratio.
+8. QA coverage meets the ratio.
+9. Weeks run consecutively and phase labels match.
+10. Work-item hours are within 15% of staffed hours (variances are listed otherwise).
+11. TBDs and assumptions are counted and listed.
+12. Salesforce Help was consulted (articles and searches counted).
+13. Supporting documents were read, with scope gaps and conflicts listed.
+
+Target-date and budget gaps are reported separately. The app describes options (add resources, defer scope, move the date or budget) with plain-number impacts, and does not change the plan.
+
+## 9. Staffing sheet behavior
+
+- Creating an estimate also creates the Google Sheet from the template, in the folder you give, named `Client – Implementation – Estimate – v1 – date`.
+- Totals are read back and compared with the app (hours equal, cost within $1).
+- **Sync Sheet** pulls the sheet's rows into the plan. A warning shows when the sheet no longer matches the estimate.
+- **Delete** renames the sheet to `DEPRECATED – …`, unlinks it and clears the estimate. **New** works only when no estimate exists.
