@@ -54,6 +54,7 @@ main{min-width:0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
 .est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.sx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sx-head h2{margin:0}.sx-btns{display:flex;gap:10px;flex-wrap:wrap}.sx-head .mn-btn{text-decoration:none}.sx-warn{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sx-meta{margin:10px 0 12px}.sx-name{font-weight:600;color:var(--navy);overflow-wrap:anywhere}.sx-tab{font-size:12.5px;color:var(--slate);margin-top:2px}.sx-pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.4}.sx-ok{background:#eef5f9;color:var(--navy)}.sx-bad{background:#fff7f2;color:#9a3412;border:1px solid #f0c9b3}.sx-chg{margin-top:12px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-cell{font:inherit;color:inherit;width:100%;box-sizing:border-box;border:1px solid transparent;background:transparent;border-radius:6px;padding:4px 6px;min-height:30px}.est-cell:hover{border-color:var(--line)}.est-cell:focus{border-color:var(--soft);background:#fff;outline:2px solid var(--soft);outline-offset:0}.est-cell.est-hrs{width:84px}
 .est-view{padding:4px 6px;border:1px solid transparent;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;cursor:text;min-height:30px;box-sizing:border-box}
+.d-doctitle{font-size:14px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--navy);background:#fff;padding:16px 24px 12px;border-bottom:3px solid var(--navy)}
 .est-note{border-left:3px solid var(--orange,#DC6732);background:#F0F3F6;padding:9px 12px;border-radius:0 6px 6px 0;font-size:13px;margin:0 0 10px;color:var(--navy)}
 .est-prog{width:340px;max-width:100%;margin-right:12px}
 .est-prog-top{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;margin-bottom:4px;color:var(--navy)}
@@ -1173,7 +1174,7 @@ async function stageS2(d, src, instr) {
   }
   return o;
 }
-const STAGES = [['s1', 'Solution Design'], ['s2', 'Engagement Pillars'], ['s3', 'Assumptions & Out of Scope'], ['s4', 'Review: gaps, conflicts, risks']];
+const STAGES = [['s1', 'Solution Overview'], ['s2', 'Engagement Pillars'], ['s3', 'Assumptions & Out of Scope'], ['s4', 'Review: gaps, conflicts, risks']];
 async function runStage(d, src, key, instr) {
   if (key === 's1') return norm1(await askJson(promptS1(d, src, revBlock(instr)), 'Solution Design'));
   if (key === 's2') return stageS2(d, src, instr);
@@ -2005,7 +2006,7 @@ function draftView() {
   const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, actionMenu(busy, d),
     h('button', { class: 'uri', id: 'hist-undo', title: 'Undo the last change (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => histGo(-1) }, uturn(false)),
     h('button', { class: 'uri', id: 'hist-redo', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', onclick: () => histGo(1) }, uturn(true)));
-  const parts = [tb];
+  fixS1Label(d); const parts = [tb];
   if (S.reviseOpen && !d.approved) parts.push(reviseCard(busy));
   if (d.trimmed && d.trimmed.length) parts.push(h('div', { class: 'banner' }, 'Some uploaded documents were shortened so everything fit in one pass, so details from them may be missing: ' + d.trimmed.join(', ') + '. To get fuller coverage of the important ones, remove the less relevant documents on the Inputs tab and regenerate.'));
   if (d.qaStale) parts.push(h('div', { class: 'banner warn' }, 'Sections changed since the review ran. Re-run the review (Revise → Review) so gaps, conflicts and risks are current. Pillars and Out of Scope should also be checked against any changed Solution Design.'));
@@ -2035,10 +2036,12 @@ function flagChip(item, flag, label) {
 function dcard(title, ...kids) { return h('div', { class: 'd-card' }, h('h4', {}, title), ...kids); }
 const hid = (d, k) => !!(d.hide && d.hide[k]);
 function setHide(d, k, v) { (d.hide || (d.hide = {}))[k] = v; onEdit(); rerender(); }
+/* drafts saved before the rename keep the old default heading: the whole output is the Solution Design, and this section is the Solution Overview */
+function fixS1Label(d) { if (d && d.labels && d.labels.h_s1 === 'Solution Design') d.labels.h_s1 = 'Solution Overview'; }
 function lab(d, k, dflt) { const L = d.labels || (d.labels = {}); if (L[k] == null) L[k] = dflt; return ed(L, k, { single: true, ph: dflt }); }
 function labTxt(d, k, dflt) { return (d.labels && d.labels[k] != null && String(d.labels[k]).trim()) ? d.labels[k] : dflt; }
 const TOPKEYS = ['s1', 's2', 'sa', 'so'], SUBS = ['flows', 'flow', 'dp'];
-const TOPNAME = { s1: 'Solution Design', s2: 'Engagement Pillars', sa: 'Assumptions', so: 'Out of Scope' };
+const TOPNAME = { s1: 'Solution Overview', s2: 'Engagement Pillars', sa: 'Assumptions', so: 'Out of Scope' };
 const topData = (d, k) => (k === 'sa' || k === 'so') ? d.s3 : d[k];
 function topLabel(d, k) { const L = d.s3 && d.s3.labels; return k === 'sa' ? (L && L.ass) || 'Assumptions' : k === 'so' ? (L && L.oos) || 'Out of Scope' : labTxt(d, 'h_' + k, TOPNAME[k]); }
 function topOrder(d) {
@@ -2123,7 +2126,7 @@ function subSec(d, u) {
     ed(u, 'body', { ph: 'Click to add text. Use "- " at the start of a line for bullets.' }));
 }
 const subsFor = (d, p) => (d.subs || []).filter(u => u.parent === p && (!S.static || S_(u.title).trim() || S_(u.body).trim())).map(u => subSec(d, u));
-const HIDEABLE = [['s1', 'Solution Design'], ['s2', 'Engagement Pillars'], ['sa', 'Assumptions'], ['so', 'Out of Scope'], ['cap', 'Capabilities in scope'], ['dm', 'Data model and dependencies'], ['int', 'Integration landscape'], ['flows', 'Data Flows'], ['flow', 'Process Flows'], ['dp', 'Key Design Points']];
+const HIDEABLE = [['s1', 'Solution Overview'], ['s2', 'Engagement Pillars'], ['sa', 'Assumptions'], ['so', 'Out of Scope'], ['cap', 'Capabilities in scope'], ['dm', 'Data model and dependencies'], ['int', 'Integration landscape'], ['flows', 'Data Flows'], ['flow', 'Process Flows'], ['dp', 'Key Design Points']];
 function topCluster(d, k) {
   const vis = visTop(d), i = vis.indexOf(k);
   return cluster({ canUp: i > 0, canDown: i >= 0 && i < vis.length - 1, onUp: () => { if (moveIn(topOrder(d), vis, k, -1)) afterMove('d-' + k); }, onDown: () => { if (moveIn(topOrder(d), vis, k, 1)) afterMove('d-' + k); },
@@ -2168,7 +2171,7 @@ function sectionChat(d, c0, afterKey, opt) {
     const text = inp.value.trim(); if (!text || busy) return; msgs.push({ role: 'you', text }); inp.value = ''; busy = true; paint();
     try {
       const bad = validate(); if (bad) throw new Error(bad);
-      const src = buildSources(); const others = [d.s1 && !hid(d, 's1') ? labTxt(d, 'h_s1', 'Solution Design') : null, d.s2 && !hid(d, 's2') ? labTxt(d, 'h_s2', 'Engagement Pillars') : null, d.s3 && !hid(d, 'sa') ? 'Assumptions' : null, d.s3 && !hid(d, 'so') ? 'Out of Scope' : null, ...(d.custom || []).map(x => x.title)].filter(Boolean);
+      const src = buildSources(); const others = [d.s1 && !hid(d, 's1') ? labTxt(d, 'h_s1', 'Solution Overview') : null, d.s2 && !hid(d, 's2') ? labTxt(d, 'h_s2', 'Engagement Pillars') : null, d.s3 && !hid(d, 'sa') ? 'Assumptions' : null, d.s3 && !hid(d, 'so') ? 'Out of Scope' : null, ...(d.custom || []).map(x => x.title)].filter(Boolean);
       const convo = msgs.slice(0, -1).map(x => (x.role === 'you' ? 'AUTHOR: ' : 'ASSISTANT: ') + x.text).join('\n');
       const prompt = `You are a Salesforce solution architect helping an author design one extra section of a client-facing implementation proposal${isSub ? ' (a sub-section that sits inside a larger section, so keep it focused and use no heading of its own)' : ''} for Torrent Consulting. Work with the author like a collaborator: follow their instructions about structure, length and tone.\n${SRC_RULES}\nCustomer: ${d.customer}. Salesforce implementation: ${d.impl}\nSections already in the document: ${others.join('; ') || '(none)'}\n${d.s1 ? 'Solution summary: ' + S_(d.s1.summary) + '\n' : ''}\n${src.text}\n\nCURRENT SECTION DRAFT\nTitle: ${draft.title || '(none yet)'}\nBody:\n${draft.body || '(empty)'}\n\nCONVERSATION SO FAR\n${convo || '(this is the first message)'}\n\nAUTHOR'S NEW MESSAGE\n${text}\n\nReturn ONLY JSON: {"reply":"one to three plain sentences telling the author what you did or asking one short question","title":"section title, or null if unchanged","body":"full section body, or null if unchanged"}\nBody format: plain paragraphs separated by a blank line; bullet lists with lines starting "- "; **bold** for key terms; no headings, tables or code. Write client-ready prose in a crisp, confident tone with no filler. Where the sources do not supply a needed fact, write [GAP: the specific question] instead of guessing. If the author only asks a question or you need more detail before writing, answer in reply and return null for title and body. When changing an existing draft, keep everything the author did not ask to change. No em dashes.`;
       const o = await askJsonOnce(prompt);
@@ -2528,6 +2531,7 @@ function buildDoc(d) {
   const s1 = hid(d, 's1') ? null : d.s1, s2 = hid(d, 's2') ? null : d.s2, sa = hid(d, 'sa') ? null : d.s3, so = hid(d, 'so') ? null : d.s3; if (!d.title) d.title = d.customer + ' Solution Scoping';
   const when = new Date(d.generatedAt).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
   const kids = [], secs = {};
+  kids.push(h('div', { class: 'd-doctitle', role: 'heading', 'aria-level': '1' }, 'Solution Design'));
   kids.push(h('header', { class: 'd-band d-hero' }, h('span', { class: 'd-pill' }, d.approved ? 'Approved · ' + new Date(d.approved.at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : (d.mode === 'outline' ? 'Outline' : 'Draft') + ' · ' + when),
     h('h1', {}, ed(d, 'title', { single: true, cls: 'd-h1', ph: 'Document title' })),
     s1 ? h('div', { class: 'd-exec' }, h('div', { class: 'd-eyebrow' }, lab(d, 'exec', 'Executive Summary')), h('div', { class: 'lede' }, ed(s1, 'summary', { label: 'Summary' }))) : null));
@@ -2538,7 +2542,7 @@ function buildDoc(d) {
       ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => addProcessModal(d) }, '+ Add Process Diagram'))));
   })() : null;
   const toc = []; visTop(d).forEach(k => { if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && (!S.static || c.title || c.body)) toc.push(['d-' + k, c.title || 'Untitled']); }
-    else if (k === 's1' && s1) toc.push(['d-s1', labTxt(d, 'h_s1', 'Solution Design')]); else if (k === 's2' && s2) toc.push(['d-s2', labTxt(d, 'h_s2', 'Engagement Pillars')]);
+    else if (k === 's1' && s1) toc.push(['d-s1', labTxt(d, 'h_s1', 'Solution Overview')]); else if (k === 's2' && s2) toc.push(['d-s2', labTxt(d, 'h_s2', 'Engagement Pillars')]);
     else if (k === 'sa' && sa) toc.push(['d-sa', topLabel(d, 'sa')]); else if (k === 'so' && so) toc.push(['d-so', topLabel(d, 'so')]); });
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
   if (s1) {
@@ -2553,7 +2557,7 @@ function buildDoc(d) {
         h('div', { class: 'd-why' }, ed(x, 'rationale', { single: true }))))),
       ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))))
     };
-    secs.s1 = (h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Design', 's1', d),
+    secs.s1 = (h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Overview', 's1', d),
       [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].some(x => !hid(d, x[0])) ? h('div', { class: 'd-grid3' }, [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].filter(x => !hid(d, x[0])).map(x => scard(d, x[0], x[1], s1, x[2]))) : null,
       ...subOrder(d).map(k => k[0] === 'u' ? (u => u ? subSec(d, u) : null)((d.subs || []).find(x => 'u' + x.id === k)) : SB[k])));
   }
@@ -2764,7 +2768,7 @@ function wrapRefresh() { const w = $('#wrapup'); if (w && w.querySelector('.gi t
 function sectionMd(d, key) {
   const L = [];
   if (key === 's1' && d.s1) { const s = d.s1, V = k => !hid(d, k), T = (k, x) => labTxt(d, 'h_' + k, x);
-    L.push('## ' + T('s1', 'Solution Design'), '', '### ' + T('exec', 'Executive Summary'), s.summary);
+    L.push('## ' + T('s1', 'Solution Overview'), '', '### ' + T('exec', 'Executive Summary'), s.summary);
     if (V('cap')) L.push('', '### ' + T('cap', 'Capabilities in scope'), s.capabilities);
     if (V('dm')) L.push('', '### ' + T('dm', 'Data model and dependencies'), s.data_model);
     if (V('int')) L.push('', '### ' + T('int', 'Integration landscape'), s.integrations);
@@ -2779,7 +2783,7 @@ function sectionMd(d, key) {
   return L.join('\n');
 }
 function toMarkdown(d) {
-  const L = [`# ${d.customer}: Scoping Sections`, '', ''];
+  fixS1Label(d); const L = [`# ${d.customer}: Solution Design`, '', ''];
   visTop(d).forEach(k => { if (k[0] === 'c') { const c = d.custom.find(x => 'c' + x.id === k); if (c && (S_(c.title).trim() || S_(c.body).trim())) L.push('## ' + c.title, '', c.body, ''); } else L.push(sectionMd(d, k)); if (k !== 's1') (d.subs || []).filter(u => u.parent === k && (S_(u.title).trim() || S_(u.body).trim())).forEach(u => L.push('### ' + u.title, '', u.body, '')); }); return L.join('\n');
 }
 function mdToHtml(md) {
