@@ -2040,7 +2040,7 @@ function setHide(d, k, v) { (d.hide || (d.hide = {}))[k] = v; onEdit(); rerender
 function fixS1Label(d) { if (d && d.labels && d.labels.h_s1 === 'Solution Design') d.labels.h_s1 = 'Solution Overview'; }
 function lab(d, k, dflt) { const L = d.labels || (d.labels = {}); if (L[k] == null) L[k] = dflt; return ed(L, k, { single: true, ph: dflt }); }
 function labTxt(d, k, dflt) { return (d.labels && d.labels[k] != null && String(d.labels[k]).trim()) ? d.labels[k] : dflt; }
-const TOPKEYS = ['s1', 's2', 'sa', 'so'], SUBS = ['flows', 'flow', 'dp'];
+const TOPKEYS = ['s1', 's2', 'sa', 'so'], SUBS = ['cap', 'dm', 'int', 'flows', 'flow', 'dp'];
 const TOPNAME = { s1: 'Solution Overview', s2: 'Engagement Pillars', sa: 'Assumptions', so: 'Out of Scope' };
 const topData = (d, k) => (k === 'sa' || k === 'so') ? d.s3 : d[k];
 function topLabel(d, k) { const L = d.s3 && d.s3.labels; return k === 'sa' ? (L && L.ass) || 'Assumptions' : k === 'so' ? (L && L.oos) || 'Out of Scope' : labTxt(d, 'h_' + k, TOPNAME[k]); }
@@ -2052,7 +2052,7 @@ function topOrder(d) {
   [...TOPKEYS, ...ids].forEach(k => { if (!o.includes(k)) o.push(k); }); d.order = o; return o;
 }
 const visTop = d => topOrder(d).filter(k => k[0] === 'c' || (topData(d, k) && !hid(d, k)));
-function subOrder(d) { const s1 = d.s1; const us = (d.subs || []).filter(u => u.parent === 's1').map(u => 'u' + u.id); const o = (Array.isArray(s1.order) ? s1.order : []).filter(k => SUBS.includes(k) || us.includes(k)); [...SUBS, ...us].forEach(k => { if (!o.includes(k)) o.push(k); }); s1.order = o; return o; }
+function subOrder(d) { const s1 = d.s1; const us = (d.subs || []).filter(u => u.parent === 's1').map(u => 'u' + u.id); const o = (Array.isArray(s1.order) ? s1.order : []).filter(k => SUBS.includes(k) || us.includes(k)); o.unshift(...['cap', 'dm', 'int'].filter(k => !o.includes(k))); [...SUBS, ...us].forEach(k => { if (!o.includes(k)) o.push(k); }); s1.order = o; return o; }
 const visSub = d => subOrder(d).filter(k => !hid(d, k));
 function moveIn(order, vis, k, dir) { const j = vis.indexOf(k) + dir; if (j < 0 || j >= vis.length) return false; const a = order.indexOf(k), b = order.indexOf(vis[j]); [order[a], order[b]] = [order[b], order[a]]; return true; }
 function afterMove(id) { onEdit(); rerender(); setTimeout(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); }
@@ -2092,7 +2092,7 @@ function blankOf(d, k) {
 }
 function missingStd(d, includeSubs) {
   const out = TOPKEYS.filter(k => !(topData(d, k) && !hid(d, k)));
-  const s1ok = d.s1 && !hid(d, 's1'); const subs = includeSubs && s1ok ? [...Object.keys(CARD_F), ...SUBS].filter(k => hid(d, k)) : [];
+  const s1ok = d.s1 && !hid(d, 's1'); const subs = includeSubs && s1ok ? SUBS.filter(k => hid(d, k)) : [];
   return [...out, ...subs];
 }
 function addMenu(d, afterKey, parent, afterSub) {
@@ -2546,7 +2546,8 @@ function buildDoc(d) {
     else if (k === 'sa' && sa) toc.push(['d-sa', topLabel(d, 'sa')]); else if (k === 'so' && so) toc.push(['d-so', topLabel(d, 'so')]); });
   kids.push(h('nav', { class: 'd-toc', 'aria-label': 'Sections' }, toc.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); scrollToId(id); } }, t))));
   if (s1) {
-    const SB = { flows: (!hid(d, 'flows') && (s1.data_flows.length || !S.static)) ? h('div', { id: 'd-sub-flows' }, h3row(d, 'flows', 'Data Flows'),
+    const txtSub = (k, dflt, f) => hid(d, k) ? null : h('div', { id: 'd-sub-' + k }, h3row(d, k, dflt), h('div', { class: 'd-card' }, ed(s1, f)));
+    const SB = { cap: txtSub('cap', 'Capabilities in scope', 'capabilities'), dm: txtSub('dm', 'Data model and dependencies', 'data_model'), int: txtSub('int', 'Integration landscape', 'integrations'), flows: (!hid(d, 'flows') && (s1.data_flows.length || !S.static)) ? h('div', { id: 'd-sub-flows' }, h3row(d, 'flows', 'Data Flows'),
         s1.data_flows.length ? h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl' }, h('thead', {}, h('tr', {}, ['From', 'To', 'Data', 'Mechanism'].concat(S.static ? [] : ['']).map(x => h('th', {}, x)))),
           h('tbody', {}, s1.data_flows.map((f, i) => h('tr', {}, ['from', 'to', 'data', 'mechanism'].map(k => h('td', {}, ed(f, k, { single: true, ph: '—' }))), S.static ? null : h('td', {}, delBtn(() => { s1.data_flows.splice(i, 1); onEdit(); rerender(); }, 'Remove flow'))))))) : null,
         ui(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { s1.data_flows.push({ from: '', to: '', data: '', mechanism: '' }); onEdit(); rerender(); } }, '+ Add Flow')))) : null,
@@ -2558,7 +2559,6 @@ function buildDoc(d) {
       ui(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { s1.design_points.push({ point: '', rationale: '' }); onEdit(); rerender(); } }, '+ Add Design Point'))))
     };
     secs.s1 = (h('section', { class: 'd-band d-sec', id: 'd-s1' }, h2row('Solution Overview', 's1', d),
-      [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].some(x => !hid(d, x[0])) ? h('div', { class: 'd-grid3' }, [['cap', 'Capabilities in scope', 'capabilities'], ['dm', 'Data model and dependencies', 'data_model'], ['int', 'Integration landscape', 'integrations']].filter(x => !hid(d, x[0])).map(x => scard(d, x[0], x[1], s1, x[2]))) : null,
       ...subOrder(d).map(k => k[0] === 'u' ? (u => u ? subSec(d, u) : null)((d.subs || []).find(x => 'u' + x.id === k)) : SB[k])));
   }
   if (s2) {
@@ -2769,10 +2769,10 @@ function sectionMd(d, key) {
   const L = [];
   if (key === 's1' && d.s1) { const s = d.s1, V = k => !hid(d, k), T = (k, x) => labTxt(d, 'h_' + k, x);
     L.push('## ' + T('s1', 'Solution Overview'), '', '### ' + T('exec', 'Executive Summary'), s.summary);
-    if (V('cap')) L.push('', '### ' + T('cap', 'Capabilities in scope'), s.capabilities);
-    if (V('dm')) L.push('', '### ' + T('dm', 'Data model and dependencies'), s.data_model);
-    if (V('int')) L.push('', '### ' + T('int', 'Integration landscape'), s.integrations);
     const MD = {
+      cap: () => L.push('', '### ' + T('cap', 'Capabilities in scope'), s.capabilities),
+      dm: () => L.push('', '### ' + T('dm', 'Data model and dependencies'), s.data_model),
+      int: () => L.push('', '### ' + T('int', 'Integration landscape'), s.integrations),
       flows: () => {if (V('flows') && s.data_flows.length) { L.push('', '### ' + T('flows', 'Data Flows')); s.data_flows.forEach(f => L.push(`- **${f.from} → ${f.to}:** ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`)); }},
       dp: () => {if (V('dp')) { L.push('', '### ' + T('dp', 'Key Design Points')); s.design_points.forEach(x => L.push(`- **${x.point}** — ${x.rationale}`)); }},
       flow: () => {(s.processes || []).forEach(p => { L.push('', '### Process: ' + p.title, p.description, ''); ensureProc(p); p.steps.forEach((t, i) => L.push((i + 1) + '. **' + t.title + '**' + (t.description ? ': ' + t.description : ''))); });} };
