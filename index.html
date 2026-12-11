@@ -1345,8 +1345,11 @@ const defTeam = () => DEF_TEAM.map(([r, w]) => ({ id: uid(), delivery_role: r, w
 const BAND = { low: [3, 4], medium: [5, 7], high: [7, null] };
 const bandTxt = b => b[1] == null ? b[0] + '+' : b[0] + ' to ' + b[1];
 const cxName = c => c ? c[0].toUpperCase() + c.slice(1) : '';
-const ICATS = ['Discovery & Design', 'Configuration', 'Development', 'Integration', 'Data Migration', 'Testing', 'Training/Change', 'Deployment & Support', 'PM/Governance'];
-const BUILD_CATS = ['Configuration', 'Development', 'Integration', 'Data Migration'];
+const ICATS = ['D&D', 'Development', 'Integration', 'Data Migration', 'Testing', 'Training', 'Deployment', 'Support', 'PM'];
+const BUILD_CATS = ['Development', 'Integration', 'Data Migration'];
+/* earlier category names (saved estimates, model output) map onto the current list; change management is part of PM */
+const LEGACY_CAT = { 'discovery & design': 'D&D', 'discovery and design': 'D&D', 'configuration': 'Development', 'training/change': 'Training', 'change': 'PM', 'change management': 'PM', 'deployment & support': 'Deployment', 'hypercare': 'Support', 'pm/governance': 'PM', 'governance': 'PM', 'project management': 'PM' };
+const catNorm = c => { const k = S_(c).trim().toLowerCase(); return ICATS.find(x => x.toLowerCase() === k) || LEGACY_CAT[k] || 'Development'; };
 const phIdx = k => PH.findIndex(p => p[0] === k);
 const usd = n => '$' + Math.round(n).toLocaleString('en-US');
 const fmtD = dt => dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -1354,6 +1357,7 @@ const addWeeks = (iso, w) => { const [y, m, dd] = iso.split('-').map(Number); re
 
 function estOf(d) {
   if (!d.est) d.est = { inputs: { start: '', clouds: S.cur.impl || '', folder: '', target: '', budget: '', personas: '', markets: '', languages: '', migration: '', clientRoles: '' }, items: [], plan: null, rates: null, notes: null, gap: null, at: 0 };
+  A_(d.est.items).forEach(i => { i.category = catNorm(i.category); });
   if (!d.est.team) d.est.team = defTeam(); if (!d.est.plan) d.est.team.forEach(t => { t.workstream = wsNorm(t.workstream); });
   return d.est;
 }
@@ -1518,10 +1522,10 @@ function confCore(E, M) {
   const A = [
     { key: 'core', name: 'Core Build', basis: 'Developers and architects, Sprinting' + (hasInt ? ' (excluding the Integration workstream)' : ''), need: hasInt ? T.restHrs : T.buildHrs, have: cap(r => BLD(r) && !(hasInt && isInt(r)), ['sprints']), w: 30 },
     { key: 'int', name: 'Integration Build', basis: 'Builders on the Integration workstream, Sprinting', need: T.intHrs, have: cap(r => BLD(r) && isInt(r), ['sprints']), w: 10 },
-    { key: 'dd', name: 'Discovery & Design', basis: 'Business Analyst, architects and developers, Mobilization and Discovery', need: dem(['Discovery & Design']), have: cap(ro('Business Analyst', 'Solution Architect', 'Technical Architect', 'Developer', 'Integration Developer'), ['mob', 'dd']), w: 15 },
-    { key: 'ttc', name: 'Testing, Training & Change', basis: 'QA / Tester in Sprinting (SIT), E2E, UAT and Training at full weight; everyone else in E2E, UAT and Training at half weight', need: dem(['Testing', 'Training/Change']), have: cap(ro('QA / Tester'), ['sprints', 'e2e', 'uat', 'training']) + 0.5 * cap(r => r.delivery_role !== 'QA / Tester', ['e2e', 'uat', 'training']), w: 20 },
-    { key: 'ds', name: 'Deployment & Support', basis: 'Developers, architects and QA, Deployment and Support', need: dem(['Deployment & Support']), have: cap(r => BLD(r) || r.delivery_role === 'QA / Tester', ['deploy', 'support']), w: 10 },
-    { key: 'gov', name: 'Governance', basis: 'Project Manager, Consulting Manager and Delivery Director, whole project', need: dem(['PM/Governance']), have: cap(ro('Project Manager', 'Consulting Manager', 'Delivery Director'), PH.map(p => p[0])), w: 10 }];
+    { key: 'dd', name: 'Discovery & Design', basis: 'Business Analyst, architects and developers, Mobilization and Discovery', need: dem(['D&D']), have: cap(ro('Business Analyst', 'Solution Architect', 'Technical Architect', 'Developer', 'Integration Developer'), ['mob', 'dd']), w: 15 },
+    { key: 'ttc', name: 'Testing & Training', basis: 'QA / Tester in Sprinting (SIT), E2E, UAT and Training at full weight; everyone else in E2E, UAT and Training at half weight', need: dem(['Testing', 'Training']), have: cap(ro('QA / Tester'), ['sprints', 'e2e', 'uat', 'training']) + 0.5 * cap(r => r.delivery_role !== 'QA / Tester', ['e2e', 'uat', 'training']), w: 20 },
+    { key: 'ds', name: 'Deployment & Support', basis: 'Developers, architects and QA, Deployment and Support', need: dem(['Deployment', 'Support']), have: cap(r => BLD(r) || r.delivery_role === 'QA / Tester', ['deploy', 'support']), w: 10 },
+    { key: 'gov', name: 'Project Management', basis: 'Project Manager, Consulting Manager, Delivery Director and any Change Management Lead, whole project (includes governance and change management)', need: dem(['PM']), have: cap(ro('Project Manager', 'Consulting Manager', 'Delivery Director', 'Change Management Lead'), PH.map(p => p[0])), w: 10 }];
   /* hours the build team can deliver before the target go-live */
   if (I.start && I.target && ph('sprints') && ph('sprints').weeks) {
     const [y, m, d] = I.target.split('-').map(Number), tg = new Date(y, m - 1, d), wks = Math.floor((tg - addWeeks(I.start, 0)) / (7 * 864e5));
@@ -1618,7 +1622,7 @@ TASK: Break the approved Solution Design into work items and size each one, bott
 - Categories (use exactly): ${ICATS.join(', ')}.
 - Size each item with your judgment, grounded FIRST in the Salesforce documentation excerpts below (retrieved live from Salesforce Help). Decide whether the capability is out-of-the-box, configuration or custom build (Apex/LWC/Flow), use the standard data model instead of assuming custom objects, and watch for platform limits, licensing or add-on dependencies and implementation pitfalls the documentation states. When a document drove a decision, list its id (e.g. "D3") in the item's sources array and say the finding in plain words in the reason (e.g. "Standard Visit object and Admin Console settings: config only"). Never put ids in the reason text. Where the documentation is silent, use your platform knowledge and leave sources empty.
 - For every item give: category, title, size (S, M or L), hours (a whole number that is a multiple of 5), and a one-line reason (e.g. "OOTB Visit object, config only" or "custom LWC; no standard component for X"). Cite the source document name in the reason when a document drove the sizing. Split anything too big to size confidently.
-- The items must cover ALL the effort people will spend on the engagement, because staffing is checked against their total: include Discovery & Design (workshops, requirements, solution and data design), the build, Testing (SIT/E2E, UAT support), Training/Change, Deployment & Support (cutover, release, hypercare) and PM/Governance as items with their own hours.
+- The items must cover ALL the effort people will spend on the engagement, because staffing is checked against their total: include D&D (workshops, requirements, solution and data design), the build (Development, Integration, Data Migration), Testing (SIT/E2E, UAT support), Training, Deployment (cutover, release), Support (hypercare) and PM (project management, governance and change management) as items with their own hours.
 - Use complexity drivers from the supporting documents (data volumes, number of integrations and systems, personas, markets, languages, compliance).
 - Rate the overall project complexity as low, medium or high in drivers.complexity. Low: one cloud or a few capabilities, at most one simple integration, one market and persona group, no migration. Medium: several capabilities, 2 to 3 integrations or a migration, a few personas. High: multiple clouds or markets, 4 or more integrations, a complex migration, heavy compliance or high adoption risk. The app uses this to judge whether the number of sprints is reasonable.
 - If a supporting document mentions something the Solution Design does not (an extra integration, another market), do NOT add it to the items: list it in scope_gaps. When sources disagree, list it in conflicts with the source you followed.
@@ -1671,7 +1675,7 @@ ${inputsText(E.inputs)}
 
 WORK ITEM HOURS BY CATEGORY
 ${ICATS.map(c => c + ': ' + (by[c] || 0)).join('\n')}
-Build hours (Configuration + Development + Integration + Data Migration): ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0)} (Integration stream, which runs in parallel: ${by['Integration'] || 0}; everything else: ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0) - (by['Integration'] || 0)})
+Build hours (Development + Integration + Data Migration): ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0)} (Integration stream, which runs in parallel: ${by['Integration'] || 0}; everything else: ${BUILD_CATS.reduce((a, c) => a + (by[c] || 0), 0) - (by['Integration'] || 0)})
 
 COMPLEXITY DRIVERS FOUND: ${JSON.stringify(DR)}
 ${fb ? '\nREVIEW OF YOUR PREVIOUS PLAN\n' + fb + '\n' : ''}
@@ -1697,7 +1701,7 @@ Return ONLY JSON: {"options":[{"name":"","what_changes":"","cost_impact":"","tim
 const nInt = x => { const n = Math.round(Number(x)); return isFinite(n) && n > 0 ? n : 0; };
 const n5 = x => { const n = Math.round(Number(x) / 5) * 5; return isFinite(n) && n > 0 ? n : (Number(x) > 0 ? 5 : 0); };
 function normItems(o) {
-  const items = A_(o.items).map(i => ({ id: uid(), category: ICATS.find(c => c.toLowerCase() === S_(i.category).toLowerCase()) || 'Configuration', title: S_(i.title).trim(), size: ['S', 'M', 'L'].includes(S_(i.size).toUpperCase()) ? S_(i.size).toUpperCase() : 'M', hours: n5(i.hours), reason: S_(i.reason).trim(), docs: A_(i.sources).map(S_).filter(x => /^D\d+$/.test(x)) })).filter(i => i.title && i.hours);
+  const items = A_(o.items).map(i => ({ id: uid(), category: catNorm(i.category), title: S_(i.title).trim(), size: ['S', 'M', 'L'].includes(S_(i.size).toUpperCase()) ? S_(i.size).toUpperCase() : 'M', hours: n5(i.hours), reason: S_(i.reason).trim(), docs: A_(i.sources).map(S_).filter(x => /^D\d+$/.test(x)) })).filter(i => i.title && i.hours);
   const dr = o.drivers || {};
   return { items, notes: { assumptions: A_(o.assumptions).map(S_).filter(Boolean), tbds: A_(o.tbds).map(S_).filter(Boolean),
     scope_gaps: A_(o.scope_gaps).map(g => ({ item: S_(g.item), source: S_(g.source) })).filter(g => g.item), conflicts: A_(o.conflicts).map(c => ({ topic: S_(c.topic), followed: S_(c.followed), other: S_(c.other) })).filter(c => c.topic),

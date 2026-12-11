@@ -13,7 +13,7 @@ This is the rule set the Staffing Estimator applies today, written out from the 
 ## 2. Work items
 
 - Break the approved Solution Design into work items, sized bottom-up.
-- Categories: Discovery & Design, Configuration, Development, Integration, Data Migration, Testing, Training/Change, Deployment & Support, PM/Governance.
+- Categories: D&D, Development (configuration and custom build together), Integration, Data Migration, Testing, Training, Deployment, Support, PM (project management, governance and change management together). Estimates saved with earlier category names are mapped onto these automatically (Configuration to Development, Training/Change to Training, Deployment & Support to Deployment, PM/Governance to PM).
 - Items must cover **all** engagement effort, not only the build, because staffing is checked against their total.
 - Each item has a size (S, M or L), hours and a one-line reason. **Hours are whole multiples of 5.**
 - Sizing is grounded first in Salesforce Help excerpts retrieved live. Decide out-of-the-box vs configuration vs custom build, use the standard data model, and watch for platform limits, licensing and pitfalls the documentation states. Where the docs are silent, use platform knowledge.
@@ -149,12 +149,12 @@ Each area compares staffed hours of the relevant roles in the relevant phases wi
 
 | Area | Work items | Staffed hours counted | Weight |
 |---|---|---|---|
-| Core Build | Configuration, Development, Data Migration | Developers and architects in Sprinting (not the Integration workstream when integration work exists) | 30 |
+| Core Build | Development, Data Migration | Developers and architects in Sprinting (not the Integration workstream when integration work exists) | 30 |
 | Integration Build | Integration | Builders on the Integration workstream in Sprinting | 10 |
-| Discovery & Design | Discovery & Design | BA, architects, developers in Mobilization and Discovery | 15 |
-| Testing, Training & Change | Testing, Training/Change | QA / Tester hours in Sprinting (SIT), E2E, UAT and Training count in full; every other resource's hours in E2E, UAT and Training count at half | 20 |
-| Deployment & Support | Deployment & Support | Developers, architects and QA in Deployment and Support | 10 |
-| Governance | PM/Governance | PM, Consulting Manager, Delivery Director, whole project | 10 |
+| Discovery & Design | D&D | BA, architects, developers in Mobilization and Discovery | 15 |
+| Testing & Training | Testing, Training | QA / Tester hours in Sprinting (SIT), E2E, UAT and Training count in full; every other resource's hours in E2E, UAT and Training count at half | 20 |
+| Deployment & Support | Deployment, Support | Developers, architects and QA in Deployment and Support | 10 |
+| Project Management | PM | PM, Consulting Manager, Delivery Director and any Change Management Lead, whole project | 10 |
 | Target Date | All build work | Build hours deliverable in the weeks before the target go-live (only when a target is set) | 5 |
 
 Areas with no work are dropped and the weights renormalized. Area score from coverage r (staffed / needed): 100 at r of 1.10 or more, 85 at exactly 1.00 (no contingency is added, so an exact fit is good, not certain), 0 at 0.70 or less, linear in between. The overall score is the weighted average minus structure penalties: PM below the ratio (4), QA below the ratio (3). Roles that are not on the team are never penalized: the user decides who is in scope (for example no Technical Architect or Integration Developer when there is no integration work), and a missing role shows up only through the coverage areas. Bands: 85 and above High, 70 to 84 Moderate, below 70 Low.
