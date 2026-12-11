@@ -59,6 +59,8 @@ main{min-width:0}
 .est-prog-top b{font-weight:800}
 .est-prog-track{height:6px;border-radius:3px;background:#C5CFD7;overflow:hidden}
 .est-prog-fill{height:100%;background:var(--navy);border-radius:3px;transition:width .4s ease}
+.est-act{display:flex;gap:2px;justify-content:flex-end;align-items:flex-start}
+.x:disabled{opacity:.3;cursor:default;background:none}
 .est-tbl{table-layout:fixed;min-width:760px}
 .est-view.est-nw{white-space:nowrap;overflow-wrap:normal}
 .est-view:hover{background:var(--bg2,#F0F3F6)}
@@ -1947,9 +1949,10 @@ function teamCard(d, E) {
     : h('tr', {}, h('td', {}, itemCell(t, 'workstream', 'sel', WS)),
       h('td', {}, itemCell(t, 'delivery_role', 'sel', Object.keys(DROLES), prev => { if (t.location === DROLES[prev][1]) t.location = DROLES[t.delivery_role][1]; estSave(); renderPage(); })),
       h('td', {}, itemCell(t, 'location', 'sel', locOpts(E, t.location))),
-      h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove resource', onclick: () => { T.splice(T.indexOf(t), 1); estSave(); renderPage(); } }, '×'))));
+      h('td', {}, h('div', { class: 'est-act' }, ...(() => { const i = T.indexOf(t), mv = dir => { const j = i + dir; if (j < 0 || j >= T.length) return; [T[i], T[j]] = [T[j], T[i]]; estSave(); renderPage(); };
+        return [h('button', { class: 'x', title: 'Move up', 'aria-label': 'Move ' + t.delivery_role + ' up', disabled: i === 0, onclick: () => mv(-1) }, '↑'), h('button', { class: 'x', title: 'Move down', 'aria-label': 'Move ' + t.delivery_role + ' down', disabled: i === T.length - 1, onclick: () => mv(1) }, '↓'), h('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + t.delivery_role, onclick: () => { T.splice(T.indexOf(t), 1); estSave(); renderPage(); } }, '×')]; })()))));
   return cc('est-team', 'Team Structure', h('p', { class: 'hint' }, 'The default team from the staffing guidelines. Click into any cell to change a workstream, role or location (the staffing sheet starts with one of five standard workstreams, and you can rename them there later), and add or remove people. The estimate, sprints and timeline are built from this team. Each role and location must be on the Rate Card.'),
-    h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl est-tbl' }, h('colgroup', {}, ['34%', '30%', '28%', '8%'].map(w => h('col', { style: 'width:' + w }))), h('thead', {}, h('tr', {}, ['Workstream', 'Role', 'Location', ''].map(x => h('th', {}, x)))), h('tbody', {}, rows))),
+    h('div', { class: 'd-wrapx' }, h('table', { class: 'd-tbl est-tbl' }, h('colgroup', {}, ['30%', '28%', '26%', '16%'].map(w => h('col', { style: 'width:' + w }))), h('thead', {}, h('tr', {}, ['Workstream', 'Role', 'Location', ''].map(x => h('th', {}, x)))), h('tbody', {}, rows))),
     ro ? null : h('div', { class: 'row', style: 'margin-top:10px;gap:8px' }, h('button', { class: 'btn sm', onclick: () => { T.push({ id: uid(), delivery_role: 'Developer', workstream: 'Configuration', location: DROLES['Developer'][1] }); estSave(); renderPage(); } }, 'Add Resource'),
       h('button', { class: 'btn sm', onclick: () => askConfirm('Reset the team to the default from the staffing guidelines? Your changes to the team are lost.', () => { E.team = defTeam(); estSave(); renderPage(); }, 'Reset') }, 'Reset to Default Team')));
 }
