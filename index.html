@@ -54,6 +54,11 @@ main{min-width:0}
 .est-chk{list-style:none;margin:0;padding:0}.est-chk li{padding:5px 0;border-bottom:1px solid var(--line)}.est-chk li span{display:inline-block;width:20px;font-weight:800}.est-chk li.ok span{color:#1d7a4d}.est-chk li.warn span{color:var(--orange)}
 .est-known{padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13.5px}input[type=date]{font:inherit;color:inherit;min-height:42px}.sx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.sx-head h2{margin:0}.sx-btns{display:flex;gap:10px;flex-wrap:wrap}.sx-head .mn-btn{text-decoration:none}.sx-warn{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sx-meta{margin:10px 0 12px}.sx-name{font-weight:600;color:var(--navy);overflow-wrap:anywhere}.sx-tab{font-size:12.5px;color:var(--slate);margin-top:2px}.sx-pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.4}.sx-ok{background:#eef5f9;color:var(--navy)}.sx-bad{background:#fff7f2;color:#9a3412;border:1px solid #f0c9b3}.sx-chg{margin-top:12px}.est-link{display:flex;align-items:center;gap:10px;min-height:42px}.est-link a{font-weight:700;color:var(--slate);margin-right:10px}.req{color:var(--orange);font-weight:800}.est-src{margin-top:4px;color:var(--slate)}.est-src a{color:var(--slate);font-weight:600}.est-warn{border-left:4px solid var(--orange);background:#fff7f2}.est-warn h2{color:#9a3412}.est-hrs{width:80px}.est-cell{font:inherit;color:inherit;width:100%;box-sizing:border-box;border:1px solid transparent;background:transparent;border-radius:6px;padding:4px 6px;min-height:30px}.est-cell:hover{border-color:var(--line)}.est-cell:focus{border-color:var(--soft);background:#fff;outline:2px solid var(--soft);outline-offset:0}.est-cell.est-hrs{width:84px}
 .est-view{padding:4px 6px;border:1px solid transparent;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;cursor:text;min-height:30px;box-sizing:border-box}
+.est-prog{width:340px;max-width:100%;margin-right:12px}
+.est-prog-top{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;margin-bottom:4px;color:var(--navy)}
+.est-prog-top b{font-weight:800}
+.est-prog-track{height:6px;border-radius:3px;background:#C5CFD7;overflow:hidden}
+.est-prog-fill{height:100%;background:var(--navy);border-radius:3px;transition:width .4s ease}
 .est-tbl{table-layout:fixed;min-width:760px}
 .est-view.est-nw{white-space:nowrap;overflow-wrap:normal}
 .est-view:hover{background:var(--bg2,#F0F3F6)}
@@ -1620,26 +1625,28 @@ function estMissing(E) { const I = E.inputs, m = []; if (!I.start) m.push('start
 async function runEstimate(d) {
   const E = estOf(d), st = S.est || (S.est = {}); if (st.busy) return;
   const miss = estMissing(E); if (miss.length) { st.miss = miss; st.err = ''; renderPage(); toast('Add the missing inputs first'); return; }
-  st.miss = []; st.busy = true; st.err = ''; const step = t => { st.step = t; const el = $('#est-step'); if (el) el.textContent = t; };
+  st.miss = []; st.busy = true; st.err = ''; const step = (t, a, b) => { st.step = t; if (a != null) { st.pct = a; st.cap = b; } const el = $('#est-step'); if (el) el.textContent = t; progPaint(); };
+  st.pct = 0; st.cap = 4; const tm = setInterval(() => { if (st.pct < st.cap - 0.5) { st.pct += (st.cap - st.pct) * 0.06; progPaint(); } }, 400);
   renderPage();
   try {
-    step('Reading the Rate Card from the template…'); let rows; try { rows = await loadRates(); } catch (e) { e.who = 'Google Sheets'; throw e; }
-    step('Researching Salesforce documentation…'); let R; try { R = await researchDocs(d, E); } catch (e) { R = { queries: [], docs: [], failed: 0, error: estErrMsg(e, SFDOCS) }; }
-    step('Sizing work items from the design, project documents and Salesforce Help…'); const src = buildSources(); const a = normItems(await askJsonOnce(promptItems(d, E, src, R.docs)));
+    step('Reading the Rate Card from the template…', 0, 4); let rows; try { rows = await loadRates(); } catch (e) { e.who = 'Google Sheets'; throw e; }
+    step('Researching Salesforce documentation…', 4, 18); let R; try { R = await researchDocs(d, E); } catch (e) { R = { queries: [], docs: [], failed: 0, error: estErrMsg(e, SFDOCS) }; }
+    step('Sizing work items from the design, project documents and Salesforce Help…', 18, 58); const src = buildSources(); const a = normItems(await askJsonOnce(promptItems(d, E, src, R.docs)));
     if (!a.items.length) throw new Error('No work items came back. Try again.');
     E.items = a.items; E.notes = a.notes; E.rates = { rows, at: Date.now() }; E.gap = null; E.docs = { queries: R.queries, list: R.docs.map(x => ({ id: x.id, title: x.title, url: x.url, release: x.release })), failed: R.failed || 0, error: R.error || '', at: Date.now() };
     if (E.sheet && E.plan) { E.at = Date.now(); estSave(); toast('Work items re-sized. The staffing sheet is the authority and was not changed.', 6000); return; }
-    step('Building the staffing plan…'); E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); if (!E.plan.resources.length) throw new Error('No staffing plan came back. Try again.');
+    step('Building the staffing plan…', 58, 76); E.plan = normPlan(await askJsonOnce(promptPlan(d, E))); if (!E.plan.resources.length) throw new Error('No staffing plan came back. Try again.');
     { const M0 = estCalc(E), pct = M0.T.itemHrs ? (M0.T.hours - M0.T.itemHrs) / M0.T.itemHrs : 0;
-      if (Math.abs(pct) > 0.15) { step('Checking the team against the work items…');
+      if (Math.abs(pct) > 0.15) { step('Checking the team against the work items…', 76, 86);
         const fb = 'It staffs ' + M0.T.hours.toLocaleString() + ' hours against ' + M0.T.itemHrs.toLocaleString() + ' hours of work items (' + (pct > 0 ? '+' : '') + (pct * 100).toFixed(0) + '%), over ' + M0.T.weeks + ' weeks with ' + M0.T.sprints + ' sprints. ' + (pct > 0 ? 'That is too much people capacity for the work. Remove anyone without a clear purpose, drop allocations that the work does not need, and let sprints run longer instead of adding people.' : 'That is less capacity than the work needs. Add only purposeful capacity or raise allocations.') + '\nPrevious roster: ' + M0.res.map(r => r.delivery_role + ' (' + r.workstream + ') ' + r.start_alloc + 'h').join('; ');
         try { const p2 = normPlan(await askJsonOnce(promptPlan(d, E, fb))); if (p2.resources.length) { const keep = E.plan; E.plan = p2; const M2 = estCalc(E); const pct2 = M2.T.itemHrs ? (M2.T.hours - M2.T.itemHrs) / M2.T.itemHrs : 0; if (Math.abs(pct2) >= Math.abs(pct)) E.plan = keep; } } catch (e) { /* keep the first plan */ } } }
     let M = estCalc(E);
-    if (M && M.gaps.length) { step('Working out options to close the gap…'); try { const g = await askJsonOnce(promptGap(d, E, M)); E.gap = A_(g.options).map(x => ({ name: S_(x.name), what_changes: S_(x.what_changes), cost_impact: S_(x.cost_impact), timeline_impact: S_(x.timeline_impact) })).filter(x => x.name); } catch (e) { E.gap = null; } }
-    E.at = Date.now(); step('Creating the staffing sheet…'); const sx = await exportSafe(d, step); estSave(); if (sx) toast('Estimate ready, but the staffing sheet could not be created. Retry it from the Staffing Sheet card.', 8000); else if (E.docs.error || !E.docs.list.length) toast('Estimate ready, but Salesforce documentation was not consulted. Vet the sizing by hand.', 7000); else toast('Estimate ready');
+    if (M && M.gaps.length) { step('Working out options to close the gap…', 86, 90); try { const g = await askJsonOnce(promptGap(d, E, M)); E.gap = A_(g.options).map(x => ({ name: S_(x.name), what_changes: S_(x.what_changes), cost_impact: S_(x.cost_impact), timeline_impact: S_(x.timeline_impact) })).filter(x => x.name); } catch (e) { E.gap = null; } }
+    E.at = Date.now(); step('Creating the staffing sheet…', 90, 98); const sx = await exportSafe(d, step); estSave(); if (sx) toast('Estimate ready, but the staffing sheet could not be created. Retry it from the Staffing Sheet card.', 8000); else if (E.docs.error || !E.docs.list.length) toast('Estimate ready, but Salesforce documentation was not consulted. Vet the sizing by hand.', 7000); else toast('Estimate ready');
   } catch (e) { st.err = estErrMsg(e); }
-  finally { st.busy = false; renderPage(); }
+  finally { clearInterval(tm); st.pct = null; st.busy = false; renderPage(); }
 }
+function progPaint() { const st = S.est || {}, p = Math.max(0, Math.min(100, Math.round(st.pct || 0))); const b = $('#est-bar'), t = $('#est-pct'); if (b) b.style.width = p + '%'; if (t) t.textContent = p + '%'; }
 function deleteEstimate(d, force) {
   const E = estOf(d), st = S.est || (S.est = {}); if (st.busy || !E.plan) return;
   askConfirm('This clears the estimate and the work items. ' + (E.sheet && force ? 'The staffing sheet will NOT be renamed; it is only unlinked, so mark it as deprecated yourself in Drive.' : E.sheet ? 'The staffing sheet is not deleted: it is renamed with "DEPRECATED" at the start of its title so nobody uses it, and it is unlinked from this estimate.' : 'There is no staffing sheet linked.') + ' The start date and Shared Drive folder are kept.', async () => {
@@ -1929,7 +1936,7 @@ function staffingView() {
       estFolder(E)),
     st.err ? h('div', { class: 'banner', style: 'margin-top:10px' }, st.err, st.delFail ? h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => deleteEstimate(d, true) }, 'Delete Anyway')) : null) : null);
   const has = !!E.plan;
-  const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, busy ? h('span', { class: 'small muted', id: 'est-step' }, st.step || '') : null,
+  const tb = h('div', { class: 'tbar', style: 'justify-content:flex-end' }, busy ? (st.pct != null ? h('div', { class: 'est-prog', role: 'progressbar', 'aria-label': 'Estimate progress' }, h('div', { class: 'est-prog-top' }, h('span', { class: 'small muted', id: 'est-step' }, st.step || ''), h('b', { id: 'est-pct' }, Math.round(st.pct) + '%')), h('div', { class: 'est-prog-track' }, h('div', { id: 'est-bar', class: 'est-prog-fill', style: 'width:' + Math.round(st.pct) + '%' }))) : h('span', { class: 'small muted', id: 'est-step' }, st.step || '')) : null,
     actionMenu(busy, d, [['New', () => runEstimate(d), busy || has], ['Delete', () => deleteEstimate(d), busy || !has]]));
   return h('div', {}, tb, inp, h('div', { id: 'est-live' }, ...(E.plan ? estResults(d, E) : [h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin:0' }, 'No estimate yet. Add the start date and Shared Drive folder, then choose Actions, New. Claude reads the approved design and every project document, sizes the work, and builds the staffing plan.'))])));
 }
