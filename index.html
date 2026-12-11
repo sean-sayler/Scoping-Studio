@@ -1495,9 +1495,8 @@ function estCalc(E) {
   add(Math.abs(pct) <= 0.15, Math.abs(pct) <= 0.15 ? 'Work-item hours are within 15% of staffed hours.' : 'Work-item hours and staffed hours differ by more than 15%; see variances.');
   { const cx = S_(dr.complexity).toLowerCase(), band = BAND[cx]; if (band) { const over = band[1] != null && sprints > band[1], synced = res.some(r => r.manual);
     add(!over, over ? sprints + ' sprints is above the usual range for a ' + cxName(cx) + ' project (' + bandTxt(band) + '). ' + (synced ? 'The team now comes from the sheet; add parallel builders there if the work allows.' : 'See the parallel staffing alternatives below.') : sprints + ' sprints is ' + (sprints < band[0] ? 'below' : 'within') + ' the usual range for a ' + cxName(cx) + ' project (' + bandTxt(band) + ').'); } }
-  const nT = A_(E.notes && E.notes.tbds).length, nA = A_(E.notes && E.notes.assumptions).length; add(true, nT + ' TBD(s) and ' + nA + ' assumption(s) are listed below.');
   const nDocs = A_(E.docs && E.docs.list).length; add(nDocs > 0 && !(E.docs && E.docs.failed), nDocs ? 'Salesforce Help consulted: ' + nDocs + ' article excerpt(s) from ' + A_(E.docs.queries).length + ' searches.' : 'No Salesforce documentation was retrieved for this estimate. Delete the estimate and create a new one to retry.');
-  const nd = S.files.filter(f => f.include && f.text).length; add(true, nd ? nd + ' supporting document(s) were read; possible scope gaps and source conflicts are listed below.' : 'No supporting documents were provided; sizing rests on the Solution Design alone.');
+  const nd = S.files.filter(f => f.include && f.text).length; add(true, nd ? nd + ' supporting document(s) were read.' : 'No supporting documents were provided; sizing rests on the Solution Design alone.');
   /* target date / budget */
   const gaps = []; const I = E.inputs;
   if (I.start) { const go = addWeeks(I.start, (pOf('deploy') || {}).end || total); T.goLive = go;
@@ -1893,12 +1892,6 @@ function estResults(d, E, live) {
         h('td', {}, itemCell(i, 'hours', 'num')),
         h('td', { class: 'small' }, itemCell(i, 'reason', 'txt'), estDocLinks(E, i)), h('td', {}, h('button', { class: 'x', 'aria-label': 'Remove work item', onclick: () => { E.items.splice(E.items.indexOf(i), 1); estSave(); renderPage(); } }, '×'))))))),
     h('p', { class: 'small muted', style: 'margin-top:8px' }, ICATS.filter(c => catT[c]).map(c => c + ' ' + catT[c].toLocaleString()).join(' · ') + ' · Total ' + T.itemHrs.toLocaleString() + ' hrs')));
-  const N = E.notes || {}; const lst = (t, a, f) => a.length ? [h('h4', { class: 'est-h' }, t), h('ul', { class: 'est-ul' }, a.map(f))] : [];
-  out.push(cc('est-notes', 'TBDs and Assumptions', h('p', { class: 'hint' }, 'For you to resolve. These are not written to the sheet.'),
-    ...lst('TBDs', A_(N.tbds), x => h('li', {}, x)), ...lst('Assumptions', A_(N.assumptions), x => h('li', {}, x)),
-    ...lst('Possible scope gaps (not added to the estimate)', A_(N.scope_gaps), g => h('li', {}, g.item + (g.source ? ' (' + g.source + ')' : ''))),
-    ...lst('Source conflicts', A_(N.conflicts), c => h('li', {}, c.topic + '. Followed: ' + c.followed + (c.other ? '. Other source: ' + c.other : ''))),
-    ...lst('Hours reconciliation', M.variances, x => h('li', {}, x))));
   out.push(cc('est-chk', 'Checks Before Delivering', h('ul', { class: 'est-chk' }, [...M.checks, { ok: CF.score >= 70, text: 'Scope confidence is ' + CF.score + '% (' + CF.band.toLowerCase() + '): staffed hours cover the work items' + (CF.score >= 85 ? ' with headroom.' : '. See how to raise it above.') }].map(c => h('li', { class: c.ok ? 'ok' : 'warn' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '!'), ' ', c.text)))));
   return out;
 }

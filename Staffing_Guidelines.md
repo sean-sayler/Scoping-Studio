@@ -126,9 +126,9 @@ After the first plan, if staffed hours differ from work-item hours by more than 
 8. QA coverage meets the ratio.
 9. Weeks run consecutively and phase labels match.
 10. Work-item hours are within 15% of staffed hours (variances are listed otherwise).
-11. TBDs and assumptions are counted and listed.
+11. (Removed: TBDs, assumptions, scope gaps and conflicts are still captured when sizing but are no longer shown on the estimate.)
 12. Salesforce Help was consulted (articles and searches counted).
-13. Supporting documents were read, with scope gaps and conflicts listed.
+13. Supporting documents were read.
 14. Sprint count against the range for the project's complexity.
 15. Scope confidence is at least 70% (section 11).
 
