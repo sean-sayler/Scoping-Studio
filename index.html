@@ -669,7 +669,7 @@ function projectListNodes() {
 }
 function renderSide() {
   const side = $('#side'); side.replaceChildren(
-    h('div', { class: 'sidehead' }, h('button', { class: 'sidetoggle', title: 'Toggle sidebar', 'aria-label': 'Toggle sidebar', onclick: () => { S.collapsed = !S.collapsed; $('.app').classList.toggle('collapsed', !!S.collapsed); } }, '☰'), h('div', { class: 'brand' }, h('small', {}, 'Torrent Consulting'), h('b', {}, 'Scoping Studio'))),
+    h('div', { class: 'sidehead' }, h('button', { class: 'sidetoggle', title: 'Toggle sidebar', 'aria-label': 'Toggle sidebar', onclick: () => { S.sideShut = !S.sideShut; $('.app').classList.toggle('collapsed', !!S.sideShut); } }, '☰'), h('div', { class: 'brand' }, h('small', {}, 'Torrent Consulting'), h('b', {}, 'Scoping Studio'))),
     h('button', { class: 'newbtn', onclick: newProjectModal, disabled: !S.store }, h('span', { class: 'ic' }, '+'), h('span', { class: 'lbl' }, 'New Project')),
     h('input', { class: 'sidesearch', type: 'search', placeholder: 'Search projects', 'aria-label': 'Search projects', value: S.q || '', oninput: e => { S.q = e.target.value; const el = $('#plist'); if (el) el.replaceChildren(...projectListNodes()); } }),
     h('div', { class: 'plist', id: 'plist' }, projectListNodes()),
