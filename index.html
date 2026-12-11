@@ -1521,15 +1521,17 @@ function estAlts(E) {
 
 /* prompts */
 function designText(d) {
-  const s1 = d.s1 || {}, s2 = d.s2 || {}, s3 = d.s3 || {}; const L = ['EXECUTIVE SUMMARY\n' + S_(s1.summary), 'CAPABILITIES IN SCOPE\n' + S_(s1.capabilities), 'DATA MODEL\n' + S_(s1.data_model), 'INTEGRATIONS\n' + S_(s1.integrations)];
-  if (A_(s1.data_flows).length) L.push('DATA FLOWS\n' + s1.data_flows.map(f => `- ${f.from} -> ${f.to}: ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`).join('\n'));
-  if (A_(s1.design_points).length) L.push('KEY DESIGN POINTS\n' + s1.design_points.map(x => `- ${x.point}: ${x.rationale}`).join('\n'));
-  A_(s1.processes).forEach(p => L.push('PROCESS: ' + p.title + '\n' + S_(p.description) + '\n' + A_(p.steps).map((t, i) => (i + 1) + '. ' + t.title + (t.description ? ': ' + t.description : '')).join('\n')));
+  /* hidden sections are not part of the design the client sees, so they are not part of what the estimate is built from */
+  const s1 = d.s1 || {}, s2 = d.s2 || {}, s3 = d.s3 || {}, V = k => !hid(d, k); const L = [];
+  if (V('s1')) { L.push('EXECUTIVE SUMMARY\n' + S_(s1.summary)); if (V('cap')) L.push('CAPABILITIES IN SCOPE\n' + S_(s1.capabilities)); if (V('dm')) L.push('DATA MODEL\n' + S_(s1.data_model)); if (V('int')) L.push('INTEGRATIONS\n' + S_(s1.integrations));
+    if (V('flows') && A_(s1.data_flows).length) L.push('DATA FLOWS\n' + s1.data_flows.map(f => `- ${f.from} -> ${f.to}: ${f.data}${f.mechanism ? ' (' + f.mechanism + ')' : ''}`).join('\n'));
+    if (V('dp') && A_(s1.design_points).length) L.push('KEY DESIGN POINTS\n' + s1.design_points.map(x => `- ${x.point}: ${x.rationale}`).join('\n'));
+    if (V('flow')) A_(s1.processes).forEach(p => L.push('PROCESS: ' + p.title + '\n' + S_(p.description) + '\n' + A_(p.steps).map((t, i) => (i + 1) + '. ' + t.title + (t.description ? ': ' + t.description : '')).join('\n'))); }
   A_(d.subs).forEach(u => L.push(S_(u.title).toUpperCase() + '\n' + S_(u.body)));
   A_(d.custom).forEach(c => L.push(S_(c.title).toUpperCase() + '\n' + S_(c.body)));
-  if (A_(s2.pillars).length) L.push('ENGAGEMENT PILLARS\n' + s2.pillars.map(p => `${p.n}. ${p.title}: ${p.description} [${A_(p.tiles).join('; ')}]`).join('\n'));
-  if (A_(s3.assumptions).length) L.push('ASSUMPTIONS\n' + s3.assumptions.map(c => c.category + ': ' + A_(c.items).map(i => i.text).join(' | ')).join('\n'));
-  if (A_(s3.out_of_scope).length) L.push('OUT OF SCOPE\n' + s3.out_of_scope.map(i => '- ' + i.text).join('\n'));
+  if (V('s2') && A_(s2.pillars).length) L.push('ENGAGEMENT PILLARS\n' + s2.pillars.map(p => `${p.n}. ${p.title}: ${p.description} [${A_(p.tiles).join('; ')}]`).join('\n'));
+  if (V('sa') && A_(s3.assumptions).length) L.push('ASSUMPTIONS\n' + s3.assumptions.map(c => c.category + ': ' + A_(c.items).map(i => i.text).join(' | ')).join('\n'));
+  if (V('so') && A_(s3.out_of_scope).length) L.push('OUT OF SCOPE\n' + s3.out_of_scope.map(i => '- ' + i.text).join('\n'));
   return L.join('\n\n').replace(/\[GAP:[^\]]*\]/g, '[open question]');
 }
 function inputsText(I) { return ['Project start date: ' + I.start, 'Products/clouds in scope: ' + I.clouds, 'Target go-live: ' + (I.target || 'not given'), 'Budget cap: ' + (I.budget || 'not given'), 'Personas: ' + (I.personas || 'not given'), 'Countries/markets: ' + (I.markets || 'not given'), 'Languages: ' + (I.languages || 'not given'),
