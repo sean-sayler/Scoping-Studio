@@ -33,9 +33,11 @@ This is the rule set the Staffing Estimator applies today, written out from the 
 |---|---|
 | Technical Architect + Integration Developer | There are integrations that need them |
 | Developer (data migration workstream) | Migration is in scope |
-| Change Management Lead | Multiple markets, many personas (more than 3) or high adoption risk |
+| Change Management Lead | Optional, at the user's discretion; worth considering with multiple markets, many personas (more than 3) or high adoption risk |
 | DevOps Engineer | Complex release management (multiple orgs or sandboxes, CI/CD) |
 | Practice Lead | Only if the user asks |
+
+Everyone on the project contributes to SIT, UAT, training and change management, so a dedicated Change Management Lead is never required. The app only notes that one is worth considering.
 
 Anyone beyond the baseline must have a stated **purpose**: a distinct skill, a separate workstream, or work the existing people cannot absorb. The app flags people without one.
 
@@ -117,7 +119,7 @@ After the first plan, if staffed hours differ from work-item hours by more than 
 1. Allocations are 20 or 40 (Delivery Director 5, Consulting Manager 10), with no step-downs.
 2. Every Role and Location pair is on the Rate Card.
 3. Required and scope-triggered roles are present.
-4. Change Management Lead is staffed when markets, personas or adoption risk call for it, or the omission is flagged.
+4. A Change Management Lead is considered when markets, personas or adoption risk are high (informational; the whole team covers training and change otherwise).
 5. Everyone is staffed from Week 1 to the end at one allocation.
 6. Everyone beyond the baseline has a stated purpose.
 7. Project Manager allocation meets the ratio.
@@ -150,12 +152,11 @@ Each area compares staffed hours of the relevant roles in the relevant phases wi
 | Core build | Configuration, Development, Data Migration | Developers and architects in Sprinting (not the Integration workstream when integration work exists) | 30 |
 | Integration build | Integration | Builders on the Integration workstream in Sprinting | 10 |
 | Discovery & Design | Discovery & Design | BA, architects, developers in Mobilization and Discovery | 15 |
-| Testing | Testing | QA / Tester from Sprinting to UAT, BA in E2E and UAT | 15 |
-| Training & Change | Training/Change | Change Management Lead (UAT, Training), BA and Solution Architect (Training) | 5 |
+| Testing, Training & Change | Testing, Training/Change | Every resource in E2E, UAT and Training, plus QA / Tester in Sprinting (SIT) | 20 |
 | Deployment & Support | Deployment & Support | Developers, architects and QA in Deployment and Support | 10 |
 | Governance | PM/Governance | PM, Consulting Manager, Delivery Director, whole project | 10 |
 | Target date | All build work | Build hours deliverable in the weeks before the target go-live (only when a target is set) | 5 |
 
 Areas with no work are dropped and the weights renormalized. Area score from coverage r (staffed / needed): 100 at r of 1.10 or more, 85 at exactly 1.00 (no contingency is added, so an exact fit is good, not certain), 0 at 0.70 or less, linear in between. The overall score is the weighted average minus structure penalties: PM below the ratio (4), QA below the ratio (3), one point per missing required role (up to 3). Bands: 85 and above High, 70 to 84 Moderate, below 70 Low.
 
-Suggestions are resourcing moves only: raise a person from 20 to 40 hrs/wk, or add a role for the weak area. Each is simulated on its own (the plan is cloned and recalculated), kept when it gains at least 1 point, and shown with its point gain, cost change and duration change, ranked by gain. They are advisory: with a sheet, make the change in the sheet and Sync.
+Suggestions are resourcing moves only: raise a person from 20 to 40 hrs/wk, or add a role for the weak area. A Change Management Lead is never suggested; if the user has one, it counts like any other resource. Each is simulated on its own (the plan is cloned and recalculated), kept when it gains at least 1 point, and shown with its point gain, cost change and duration change, ranked by gain. They are advisory: with a sheet, make the change in the sheet and Sync.
