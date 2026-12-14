@@ -60,6 +60,21 @@ The page is a normal single-file artifact. Use the artifact tools (`mcp__claude-
 
 Keep repo and artifact in sync: whenever the artifact is republished, the same `index.html` should be committed (and vice versa).
 
+## Checks and releases
+
+**Automatic check.** `.github/workflows/check.yml` runs on every pull request and every push to `main`. It syntax-checks the script inside `index.html` (the same check as in Testing). Run it locally with `./scripts/check-script.sh`. It catches typos and broken code, not behaviour; still test in the artifact.
+
+**Branch protection.** `main` should require a pull request and a passing `Syntax check` before merging.
+
+**Release process.** When you publish a meaningful change to the artifact:
+
+1. Add the change under `[Unreleased]` in `CHANGELOG.md` as you work.
+2. Merge the pull request, then publish `index.html` to the artifact (see Publishing).
+3. In `CHANGELOG.md`, rename `[Unreleased]` to the new version and date, add the artifact version (from `get_artifact`) on the line below it, and start a fresh `[Unreleased]`. Commit that to `main` through a pull request.
+4. Tag the merge commit `vX.Y.Z` (`git tag vX.Y.Z && git push origin vX.Y.Z`) and optionally create a GitHub release from the tag with the changelog notes and the artifact version.
+
+Versioning: bump the patch (`0.1.1`) for fixes and small tweaks, the minor (`0.2.0`) for new features or estimator rule changes, the major only for a breaking change to saved data. Skip tagging for typo or docs-only changes.
+
 ## Conventions
 
 - **Single file, no build step, no dependencies to install.** Do not split into modules or add a bundler. Add libraries only as on-demand `loadScript` from cdnjs.
