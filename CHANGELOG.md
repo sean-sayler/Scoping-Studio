@@ -4,6 +4,10 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
+Artifact version `1797268499-5210`.
+
 ### Added
 - Placeholder "4 · Presentation" tab after Staffing Estimator for a future customer-facing presentation builder. Stub only, no functionality yet.
 
