@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Added
+- Placeholder "4 · Presentation" tab after Staffing Estimator for a future customer-facing presentation builder. Stub only, no functionality yet.
+
 ## [1.0.0] - 2026-12-14
 
 First tagged release. Matches the live artifact `123b0260-312c-469f-b610-7bab3d49d088`, version `1797017101-7fd0` (runtime contract 0.2.109, `index.html` sha256 `419f1841...0b9d3`).

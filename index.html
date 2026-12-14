@@ -601,7 +601,7 @@ async function openProject(id) {
     if (dd && dd.json) { S.draft = JSON.parse(dd.json); S.prevJson = dd.prev || '';
       if (dd.prev && !S.versions.length) { try { const pd = JSON.parse(dd.prev); const v = { id: uid(), pid: id, json: dd.prev, label: 'Previous version (before your last regeneration or revision)', created: (pd && pd.generatedAt) || dd.updated || Date.now(), customer: pd.customer, mode: pd.mode }; S.versions.unshift(v); S.store.saveVersion(v).catch(() => {}); } catch (e) {} } }
   } catch (e) { toast('Could not load project data: ' + e.message, 6000); }
-  S.loading = false; { const t = p.tab; S.tab = t === 'staffing' && S.draft && S.draft.approved ? 'staffing' : t === 'draft' && S.draft ? 'draft' : t === 'inputs' ? 'inputs' : (S.draft ? 'draft' : 'inputs'); } render();
+  S.loading = false; { const t = p.tab; S.tab = t === 'staffing' && S.draft && S.draft.approved ? 'staffing' : t === 'draft' && S.draft ? 'draft' : t === 'inputs' ? 'inputs' : t === 'presentation' ? 'presentation' : (S.draft ? 'draft' : 'inputs'); } render();
 }
 
 /* ============ project create / delete ============ */
@@ -695,9 +695,13 @@ function renderTop() {
     h('div', { class: 'toprow' }, h('div', {}, h('h1', { id: 'ptitle' }, p.customer || 'New project')),
       h('div', { class: 'row' }, h('span', { id: 'savest', class: 'savest' }), h('button', { class: 'btn sm', onclick: () => deleteProjectModal() }, 'Delete'))),
     h('div', { class: 'tabs', role: 'tablist' },
-      ['inputs', 'draft', 'staffing'].map(k => { const locked = k === 'staffing' && !(S.draft && S.draft.approved);
-        return h('button', { class: 'tab' + (S.tab === k ? ' on' : '') + (locked ? ' locked' : ''), role: 'tab', 'aria-selected': String(S.tab === k), 'aria-disabled': String(locked), title: locked ? 'Approve the draft (Actions, Approve Draft) to unlock the staffing estimator' : '', onclick: () => { if (locked) { toast('Approve the draft first, from the Actions menu on Solution Design'); return; } S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : k === 'draft' ? '2 · Solution Design' : '3 · Staffing Estimator'); })));
+      ['inputs', 'draft', 'staffing', 'presentation'].map(k => { const locked = k === 'staffing' && !(S.draft && S.draft.approved);
+        return h('button', { class: 'tab' + (S.tab === k ? ' on' : '') + (locked ? ' locked' : ''), role: 'tab', 'aria-selected': String(S.tab === k), 'aria-disabled': String(locked), title: locked ? 'Approve the draft (Actions, Approve Draft) to unlock the staffing estimator' : '', onclick: () => { if (locked) { toast('Approve the draft first, from the Actions menu on Solution Design'); return; } S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : k === 'draft' ? '2 · Solution Design' : k === 'staffing' ? '3 · Staffing Estimator' : '4 · Presentation'); })));
   renderSaveStatus();
+}
+function presentationView() {
+  return h('div', { class: 'empty' }, h('h2', {}, 'Customer Presentation'),
+    h('p', {}, 'Build a customer-facing presentation from your approved scoping and staffing estimate. Coming soon.'));
 }
 function renderPage() {
   const pg = $('#page'); const y = window.scrollY;
@@ -710,7 +714,7 @@ function renderPage() {
   }
   if (S.tab === 'staffing' && !(S.draft && S.draft.approved)) S.tab = 'draft';
   if (S.cur.tab !== S.tab) { S.cur.tab = S.tab; const p = S.cur; queue('p:' + p.id, () => S.store.saveProject(p)); }
-  pg.replaceChildren(S.tab === 'inputs' ? inputsView() : S.tab === 'staffing' ? staffingView() : draftView());
+  pg.replaceChildren(S.tab === 'inputs' ? inputsView() : S.tab === 'staffing' ? staffingView() : S.tab === 'presentation' ? presentationView() : draftView());
   window.scrollTo(0, y);
 }
 
