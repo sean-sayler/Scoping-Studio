@@ -151,7 +151,7 @@ a.btn{text-decoration:none;display:inline-block}
 .ed ul{margin:0 0 .5em;padding-left:20px}
 .ed .ph{color:#7a8da0;font-style:italic}
 .ed-in{width:100%;border:1px solid var(--mid);border-radius:6px;padding:8px 10px;background:#fff;line-height:1.55}
-.ed-bar{display:flex;justify-content:flex-end;margin-bottom:4px}.ed-bul{border:1px solid var(--mist);background:#fff;color:var(--navy);border-radius:6px;padding:5px 8px;line-height:0;cursor:pointer}.ed-ico{display:inline-flex}.ed-bul:hover{border-color:var(--mid);background:var(--bg)}
+.ed-bar{display:flex;justify-content:flex-end;margin-bottom:4px}.ed-bul{border:1px solid var(--mist);background:#fff;color:var(--navy);border-radius:6px;padding:5px 8px;line-height:0;cursor:pointer}.ed-ico{display:inline-flex}.fld-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}.ed-bul:hover{border-color:var(--mid);background:var(--bg)}
 .gap{background:rgba(220,103,50,.14);border-bottom:2px solid var(--orange);border-radius:3px;padding:0 3px;font-weight:600}
 .tagtxt{background:var(--navy);color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;letter-spacing:.04em}
 .chipbtn{all:unset;cursor:pointer;background:var(--navy);color:#fff;border-radius:4px;padding:1px 7px;font-size:10.5px;font-weight:800;letter-spacing:.06em;margin-right:8px;vertical-align:1px}
@@ -815,7 +815,8 @@ function presentationView() {
   if (P.handoff && S.deckPolling !== S.cur.id) { S.deckPolling = S.cur.id; setTimeout(deckPoll, 0); }
   const missing = PROP_FIELDS.some(f => f[0] !== 'investment' && P.intake[f[0]] === undefined);
   if ((!P.prefilled || (missing && st.autoFor !== S.cur.id)) && !busy) { st.autoFor = S.cur.id; setTimeout(() => { if (!(S.pstate && S.pstate.busy)) propPrefill(false); }, 0); }
-  const fld = (k, label, ph, rows) => h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('textarea', { rows: rows || 2, placeholder: ph || '', oninput: e => { I[k] = e.target.value; queueDraft(); } }, I[k] || ''));
+  const fld = (k, label, ph, rows) => { const ta = h('textarea', { rows: rows || 2, placeholder: ph || '', oninput: e => { I[k] = e.target.value; queueDraft(); }, onkeydown: e => bulletKey(e, ta) }, I[k] || '');
+    return h('div', { class: 'fld', style: 'display:block;margin-top:10px' }, h('div', { class: 'fld-head' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('button', { type: 'button', class: 'ed-bul', title: 'Bulleted list (Ctrl/Cmd+Shift+8)', 'aria-label': 'Bulleted list for ' + label, onmousedown: e => { e.preventDefault(); toggleBullets(ta); } }, bulIcon())), ta); };
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
     h('p', { class: 'hint' }, 'Claude pre-fills these from your notes, documents and the earlier tabs. Edit anything, then request the deck. Items it could not find are marked [GAP: question] for you to answer; nothing is invented.'),
     PROP_FIELDS.map(f => fld(f[0], f[1], f[2], ['team', 'overview', 'success_measures', 'investment', 'timeline', 'delivery_model'].includes(f[0]) ? 3 : 2)),

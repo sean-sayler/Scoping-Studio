@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Added
+- Bulleted-list icon button (and Ctrl/Cmd+Shift+8, Enter to continue) on every Proposal Brief field of the Presentation tab.
+
 ## [1.2.0] - 2026-12-15
 
 Artifact version `1797363124-85b8`.
