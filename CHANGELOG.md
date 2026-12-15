@@ -5,7 +5,10 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 ## [Unreleased]
 
 ### Removed
-- Presentation brief: the Pricing Model and Licensing field. It only informs the Investment section, so the builder asks for it there. Previously saved values are kept and still sent.
+- Presentation brief: the Pricing Model and Licensing field. Pricing and investment now come only from the Staffing Estimator. Previously saved values are kept and still sent.
+
+### Changed
+- Presentation brief: the Investment Summary is read-only and built from the live estimate (total cost, hours and weeks, blended rate, cost by phase group, team, key assumptions, open items). It updates when the estimate changes. The deck builder is told not to ask for pricing.
 
 ### Changed
 - Presentation brief Timeline now comes from the Staffing Estimator's timeline (each phase with its weeks and start date, planned start, total duration and go-live) instead of being written by Claude. It stays in step with the estimate until you edit it. Governance details (steering cadence, sponsors) move to the proposal builder.
