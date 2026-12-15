@@ -7,6 +7,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 ### Added
 - Presentation tab builds the proposal plan in the Proposal Builder skill's format: brief pre-filled from tabs 1 to 3, win themes, five title options, executive letter, contents headlines, Executive Summary (five slides) and a text plan for sections 4 to 7. A proposal package is handed to Claude to build the decks.
 - New prompts (copied from the skill's structure; re-sync if the skill changes) and a stored `proposal` field on the draft (additive, no migration).
+- Progress bars on the Presentation tab: one for the in-app draft, one that follows the deck build from a status document Claude updates (collection `decks`, additive).
 - Load Sample Project button (fictional data) for previewing the tabs.
 
 ## [1.1.0] - 2026-12-14

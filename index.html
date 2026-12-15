@@ -124,6 +124,12 @@ a.btn{text-decoration:none;display:inline-block}
 .step.fail{border-color:var(--orange)}
 .bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;width:35%;background:var(--soft);animation:slide 1.2s infinite ease-in-out}
+.pbar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+.pbar i{display:block;height:100%;background:var(--navy);border-radius:6px;transition:width .4s ease}
+.pbar.ok i{background:var(--soft)}
+.pstep{display:flex;gap:8px;align-items:baseline;font-size:12px;margin-top:4px;color:var(--mid)}
+.pstep.done{color:var(--navy)}
+.pstep.active{color:var(--navy);font-weight:700}
 @keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
 .banner{border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--soft)}
 .banner.warn{border-left-color:var(--orange)}
@@ -504,6 +510,7 @@ class DbStore {
     try { const vs = await this.listVersions(id); await Promise.all(vs.map(v => this.deleteVersion(v.id))); } catch (e) {}
     try { const ms = await this.listMocks(id); await Promise.all(ms.map(m => this.deleteMock(m.id))); } catch (e) {}
     await this.col('drafts').doc(id).delete();
+    try { await this.col('decks').doc(id).delete(); } catch (e) {}
     await this.col('projects').doc(id).delete();
   }
   listFiles(pid) { return this.all(this.col('files').where('pid', '==', pid)); }
@@ -516,6 +523,8 @@ class DbStore {
   deleteFile(id) { return this.col('files').doc(id).delete(); }
   async getDraft(pid) { const s = await this.col('drafts').doc(pid).get(); return s.exists ? clone(s.data()) : null; }
   saveDraft(pid, o) { return this.col('drafts').doc(pid).set(o); }
+  async getDeck(pid) { const s = await this.col('decks').doc(pid).get(); return s.exists ? clone(s.data()) : null; }
+  saveDeck(pid, o) { return this.col('decks').doc(pid).set(clone(o)); }
 }
 class LocalStore {
   rd(k, d) { try { return JSON.parse(localStorage.getItem('ss:' + k)) ?? d; } catch (e) { return d; } }
@@ -532,6 +541,8 @@ class LocalStore {
   async saveFile(f) { const a = this.rd('files:' + f.pid, []).filter(x => x.id !== f.id); a.push(clone(f)); this.wr('files:' + f.pid, a); }
   async deleteFile(id, pid) { pid = pid || S.cur?.id; this.wr('files:' + pid, this.rd('files:' + pid, []).filter(x => x.id !== id)); }
   async getDraft(pid) { return this.rd('draft:' + pid, null); }
+  async getDeck(pid) { return this.rd('deck:' + pid, null); }
+  async saveDeck(pid, o) { this.wr('deck:' + pid, o); }
   async saveDraft(pid, o) { this.wr('draft:' + pid, o); }
 }
 
@@ -873,9 +884,9 @@ ${propContext()}`, 'plans');
 
 async function propFirstPass() {
   const st = S.pstate = S.pstate || {}; if (st.busy) return;
-  const steps = [['Win themes and titles', propThemes], ['Executive letter and contents', propLetter], ['Executive Summary slides', propExec], ['Plan for sections 4 to 7', propPlans]];
-  for (let i = 0; i < steps.length; i++) { st.step = 'Step ' + (i + 1) + ' of 4: ' + steps[i][0] + '…'; presentationRefresh(); const ok = await steps[i][1](); if (!ok) { st.step = ''; presentationRefresh(); toast('Stopped at: ' + steps[i][0] + '. Fix the issue and run again.', 5000); return; } }
-  st.step = ''; presentationRefresh(); toast('First pass done. Review and edit on this page.', 4000);
+  st.n = 0; const steps = [['Win themes and titles', propThemes], ['Executive letter and contents', propLetter], ['Executive Summary slides', propExec], ['Plan for sections 4 to 7', propPlans]];
+  for (let i = 0; i < steps.length; i++) { st.n = i; st.step = 'Step ' + (i + 1) + ' of 4: ' + steps[i][0] + '…'; presentationRefresh(); const ok = await steps[i][1](); if (!ok) { st.step = ''; presentationRefresh(); toast('Stopped at: ' + steps[i][0] + '. Fix the issue and run again.', 5000); return; } }
+  st.n = 4; st.step = ''; presentationRefresh(); toast('First pass done. Review and edit on this page.', 4000);
 }
 function propSectionCards(P, st, busy) {
   const out = [];
@@ -895,6 +906,34 @@ function propSectionCards(P, st, busy) {
   }
   return out;
 }
+
+const DECK_STEPS = ['Request received', 'Reading the saved brief', 'Gathering template assets', 'Cover and brand', 'Letter and contents', 'Section 1: Executive Summary', 'Sections 2 and 3', 'Sections 4 to 7 and Appendix', 'Layout options for your review', 'Publishing the deck page'];
+function progressBar(pct, ok) { return h('div', { class: 'pbar' + (ok ? ' ok' : ''), role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, h('i', { style: 'width:' + Math.max(2, Math.min(100, pct)) + '%' })); }
+function deckProgressNode() {
+  const D = S.deck && S.deck.pid === S.cur.id ? S.deck : null, P = (S.draft && S.draft.proposal) || {};
+  if (!P.handoff && !D) return h('span');
+  const steps = A_(D && D.steps).length ? D.steps : DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' }));
+  const status = (D && D.status) || 'requested';
+  const done = steps.filter(x => x.state === 'done').length; const pct = status === 'ready' ? 100 : (D && typeof D.pct === 'number' ? D.pct : Math.round(done / steps.length * 100));
+  const label = status === 'ready' ? 'Deck ready' : status === 'failed' ? 'Deck build stopped' : status === 'requested' ? 'Requested. Waiting for Claude to pick it up' : 'Building the deck';
+  return h('div', { id: 'deck-prog', style: 'margin-top:12px' },
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { class: 'small' }, label), h('span', { class: 'small muted' }, pct + '%' + (D && D.updated ? ' · updated ' + new Date(D.updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''))),
+    progressBar(pct, status === 'ready'),
+    D && D.note ? h('div', { class: 'small', style: 'margin-top:6px' }, D.note) : null,
+    h('div', { style: 'margin-top:6px' }, steps.map(x => h('div', { class: 'pstep ' + (x.state || 'todo') }, h('span', {}, x.state === 'done' ? '✓' : x.state === 'active' ? '●' : '○'), h('span', {}, x.name)))));
+}
+async function deckPoll() {
+  const P = S.draft && S.draft.proposal; if (!P || !P.handoff || !S.store || !S.store.getDeck) return;
+  const pid = S.cur.id; clearTimeout(deckPoll.t);
+  try {
+    const D = await S.store.getDeck(pid);
+    if (S.cur && S.cur.id === pid) {
+      if (D && JSON.stringify(D) !== JSON.stringify(S.deck)) { S.deck = D; if (D.link && /^https:\/\//.test(D.link) && !P.link) { P.link = D.link; queueDraft(); if (S.tab === 'presentation') renderPage(); }
+        const n = $('#deck-prog'); if (n) n.replaceWith(deckProgressNode()); }
+      if (!D || (D.status !== 'ready' && D.status !== 'failed')) deckPoll.t = setTimeout(() => { if (S.tab === 'presentation') deckPoll(); }, 6000);
+    }
+  } catch (e) { deckPoll.t = setTimeout(deckPoll, 15000); }
+}
 function presentationSave() { queueDraft(); presentationRefresh(); }
 function presentationRefresh() { if (S.tab === 'presentation') renderPage(); }
 function propPackage() { const P = propState(), p = S.cur, d = S.draft; return { customer: p.customer, implementation: p.impl, title: P.title, intake: P.intake, win_themes: P.themes, executive_letter: P.letter, toc: P.toc, executive_summary: A_(P.exec).map(x => ({ slide: x.slide, headline: x.headline, body: x.body, approved: !!x.ok })), section_plans: A_(P.plans), scoping: { summary: S_((d.s1 || {}).summary), pillars: A_((d.s2 || {}).pillars).map(x => ({ title: S_(x.title), description: S_(x.description) })) }, estimate_included: !!d.est, generated: new Date().toISOString() }; }
@@ -902,6 +941,7 @@ function presentationView() {
   const d = S.draft, p = S.cur, st = S.pstate = S.pstate || {};
   if (!d) return h('div', { class: 'empty' }, h('h2', {}, 'Customer Presentation'), h('p', {}, 'Generate and approve the scoping draft first. The proposal is built from it.'));
   const P = propState(), busy = !!st.busy, I = P.intake;
+  if (P.handoff && S.deckPolling !== S.cur.id) { S.deckPolling = S.cur.id; setTimeout(deckPoll, 0); }
   if (!P.prefilled && !busy) setTimeout(() => { if (!P.prefilled && !(S.pstate && S.pstate.busy)) propPrefill(false); }, 0);
   const fld = (k, label, ph, rows) => h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('textarea', { rows: rows || 2, placeholder: ph || '', oninput: e => { I[k] = e.target.value; queueDraft(); } }, I[k] || ''));
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
@@ -910,6 +950,7 @@ function presentationView() {
     h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Deck style'), h('select', { onchange: e => { I.style = e.target.value; queueDraft(); } }, [['both', 'Both: Torrent standard and customer-branded'], ['standard', 'Torrent standard only'], ['personalized', 'Customer-branded only']].map(o => h('option', { value: o[0], selected: (I.style || 'both') === o[0] }, o[1])))),
     h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('button', { class: 'btn sm', disabled: busy, onclick: () => propPrefill(false) }, st.busy === 'prefill' ? 'Reading sources…' : 'Fill Empty Fields From Sources'), h('button', { class: 'btn sm', disabled: busy, onclick: () => askConfirm('Replace every field above with a fresh pre-fill from the sources? Your edits are lost.', () => propPrefill(true), 'Replace') }, 'Redo All Fields')),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propFirstPass }, busy ? 'Working…' : (P.letter ? 'Regenerate Everything From These Fields' : 'Generate Proposal From These Fields')), h('span', { class: 'small muted', style: 'align-self:center' }, st.step || 'Drafts win themes, title, letter, contents, Executive Summary and the plan for sections 4 to 7 from the fields above.'))) ];
+  if (st.step) out.push(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { class: 'small' }, 'Drafting the proposal'), h('span', { class: 'small muted' }, Math.round(((st.n || 0) / 4) * 100) + '%')), progressBar(((st.n || 0) + 0.5) / 4 * 100), h('div', { class: 'small muted', style: 'margin-top:6px' }, st.step)));
   if (st.err) out.push(h('div', { class: 'banner', role: 'alert' }, st.err));
   if (P.themes.length) {
     out.push(h('div', { class: 'card' }, h('h2', {}, 'Win Themes'), h('p', { class: 'hint' }, 'Edit freely. These drive the title, letter, contents and every section.'),
@@ -930,8 +971,9 @@ function presentationView() {
   if (P.letter) {
     out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
       h('p', { class: 'hint' }, 'Everything Claude needs is on this page. Claude reads it as saved, builds the proposal as its own deck page in the Proposal Builder format, and shows the slide layout choices there so you can pick them visually. Comment on that page and send to Claude to have edits made in place.'),
-      h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('button', { class: 'btn primary', onclick: () => { P.handoff = Date.now(); presentationSave(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief).', 'Copied. Paste it to Claude in the project chat.'); } }, P.handoff ? 'Copy Request Again' : 'Request the Deck'),
+      h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('button', { class: 'btn primary', onclick: () => { P.handoff = Date.now(); S.deck = { pid: S.cur.id, status: 'requested', pct: 0, steps: DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' })), updated: Date.now() }; try { S.store.saveDeck && S.store.saveDeck(S.cur.id, S.deck); } catch (e) {} presentationSave(); deckPoll(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief).', 'Copied. Paste it to Claude in the project chat.'); } }, P.handoff ? 'Copy Request Again' : 'Request the Deck'),
         h('button', { class: 'btn', onclick: () => saveDownload((p.customer || 'proposal').replace(/\W+/g, '_') + '_proposal_package.json', JSON.stringify(propPackage(), null, 2), 'application/json') }, 'Download Package')),
+      deckProgressNode(),
       P.handoff ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Requested. Paste the copied line to Claude in the project chat. Your edits above are saved, so Claude always builds from the latest version.') : null,
       h('div', { style: 'margin-top:10px' }, h('label', { class: 'small', style: 'font-weight:600' }, 'Link to the published deck'), h('input', { type: 'text', value: P.link || '', placeholder: 'https://claude.ai/artifact/…', style: 'width:100%', oninput: e => { P.link = e.target.value; queueDraft(); } })),
       /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:6px' }, h('a', { href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the proposal deck ↗')) : null));
