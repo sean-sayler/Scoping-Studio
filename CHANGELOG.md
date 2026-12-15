@@ -4,6 +4,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+- Presentation brief: removed the Audience and Decision Makers field. The builder collects decision makers and criteria itself. Previously saved values are kept and still sent.
 - Presentation brief: "Success Measures" is now "Goals With Numbers" with plainer help text, and the generated text follows one format per line ("Goal: current state → target"), with questions instead of invented numbers.
 ### Changed
 - Presentation brief: Timeline is now built from the Staffing Estimator and hidden from the user, like Proposed Team and Investment.
