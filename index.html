@@ -738,7 +738,7 @@ const PROP_FIELDS = [
   ['success', 'Success in the Customer\'s Own Words', 'Short verbatim quotes, one per line, with who said it when known', { use: 'Quoted on the Our Understanding and Defining Success slides to show we listened.', good: '"We want reps to walk into every call already knowing the patient story." (VP Commercial Operations)' }],
   ['success_measures', 'Success Measures', 'One line per outcome: "Outcome: baseline → target"', { use: 'Becomes the Defining Success slide. Each outcome gets a measure the customer would recognize.', good: 'Time to onboard a new rep: 12 weeks → 6 weeks.' }],
   ['competitors', 'Competitors', 'Competing vendors or the incumbent approach, one per line. Leave blank if none are known', { use: 'Informs how the Why Us slide frames our differences. Never named in the deck itself.', good: 'Incumbent in-house build; a large systems integrator pitching a generic CRM rollout.', opt: true }],
-  ['timeline', 'Timeline and Governance', 'One line per milestone: "Milestone: date or duration". Include target go-live, phase start and steering cadence when known', { use: 'Feeds the roadmap and program structure sections.', good: 'Phase 1 start: Feb 2; Phase 1 go-live: Jun 15; steering committee every two weeks.' }],
+  ['timeline', 'Timeline', 'Built from the staffing estimate: each phase with its weeks and start date, plus planned start, total duration and go-live', { use: 'Feeds the roadmap and program structure sections. Steering cadence and named sponsors are added in the builder.', good: 'Mobilization: Week 1 (Jan 4, 2027); Sprints 1 to 8: Weeks 6 to 21 (Feb 8, 2027); Target go-live Aug 20, 2027.', auto: true }],
   ['team', 'Proposed Team', 'One line per workstream: "Workstream: roles". Roles only, never invented names', { use: 'Starting point for the Our Proposed Team slide. Names and headshots are added in the builder.', good: 'Program leadership: Engagement lead, Program manager. Data and integration: Architect, 2 engineers.' }],
   ['commercials', 'Pricing Model and Licensing', 'Pricing model (fixed fee, time and materials, or milestones), whether licensing is included, and who procures it. No prices', { use: 'Frames the Investment section. Prices are not stated.', good: 'Fixed fee by phase. Salesforce licensing is excluded and procured by the customer.' }],
   ['investment', 'Investment Summary', 'Effort, duration, team shape and key assumptions', { use: 'Summarizes the staffing estimate for the Investment section.', good: 'Built from the staffing estimate on the previous tab. Edit only to correct wording.', auto: true }]];
@@ -754,27 +754,42 @@ function propEstText() {
   if (A_(n.tbds).length) L.push('Open items that could change the estimate: ' + A_(n.tbds).slice(0, 6).map(S_).join(' '));
   return L.join('\n');
 }
+function propTimelineText() {
+  const d = S.draft; if (!d || !d.est) return ''; let M, E; try { E = estOf(d); M = estCalc(E); } catch (e) { return ''; } if (!M) return '';
+  const st = E.inputs && E.inputs.start, L = [];
+  if (st) L.push('Planned start: ' + fmtD(addWeeks(st, 0)));
+  M.phases.filter(p => p.weeks).forEach(p => L.push((p.key === 'sprints' ? 'Sprints 1 to ' + M.T.sprints : p.name) + ': ' + (p.weeks > 1 ? 'Weeks ' + p.start + ' to ' + p.end : 'Week ' + p.start) + (st ? ' (starts ' + fmtD(addWeeks(st, p.start - 1)) + ')' : '')));
+  L.push('Total duration: about ' + M.T.weeks + ' weeks' + (M.T.goLive ? '; target go-live ' + fmtD(M.T.goLive) : '') + '.');
+  return L.join('\n');
+}
+const propAuto = k => k === 'timeline' ? propTimelineText() : k === 'investment' ? propEstText() : '';
+/* auto fields follow the staffing estimate until the author edits them */
+function propAutoSync(P) {
+  P.meta = P.meta || {}; let ch = false;
+  PROP_FIELDS.filter(f => (f[3] || {}).auto).forEach(f => { const k = f[0], cur = S_(P.intake[k]).trim(), m = P.meta[k] || (P.meta[k] = {}); const nv = propAuto(k);
+    if (nv && nv !== cur && (!cur || (m.auto && m.auto === cur) || (!m.auto && m.conf && m.conf !== 'user'))) { P.intake[k] = nv; m.auto = nv; m.source = 'Staffing estimate'; m.conf = 'high'; ch = true; } });
+  if (ch) queueDraft();
+}
 async function propPrefill(all) {
   const P = propState(), st = S.pstate = S.pstate || {}; P.prefilled = true;
   const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
 - <scoping_notes> are authoritative; <client_documents> are supporting. Fill each field ONLY from facts in the sources. Write every value as presentation-ready copy that can go on a slide or into the letter as is: customer-first, plain, specific, no commentary about the sources and no first-person remarks. Use short lines starting with "- " where a list reads better. Never invent people, names, metrics, quotes, competitors, programs or proof. Never put [GAP] markers or questions inside a field's text. Put each open question in that field's "questions" list instead (specific, one sentence, at most 3). Leave out any part you cannot support from the sources; if nothing is known the text is empty and only the questions remain. Quote the customer's own words where the sources contain them.
-- <staffing_estimate> is the approved effort and team shape. Use it for the team field (roles and workstreams only, never invented names), the timeline field (start date and duration) and commercials. Do not state any price.
+- <staffing_estimate> is the approved effort and team shape. Use it for the team field (roles and workstreams only, never invented names) and commercials. Do not state any price.
 - success_measures: for each outcome in the sources give the baseline and target the customer states; where a baseline or target is not stated, leave it out of the line and add one question for it.
 - audience: list only people who decide, fund or influence this purchase, not everyone who attended a meeting. Write "Name, Title: what they decide and the criteria they judge by" only for parts the sources state; if a title is not stated write just the name and ask for the title.
 - success: verbatim quotes about what the customer wants to achieve, not descriptions of today's pain or process. At most 5. Attribute with role when known, otherwise "Customer".
-- timeline: only upcoming milestones, target dates and cadence; leave out past meetings.
 - commercials: only the pricing model, whether licensing is included or excluded, and who procures it. Do not list scope or assumptions here.
 
 TASK: Pre-fill the proposal brief for ${p0()}. Follow each field's format exactly. Fields:
-${PROP_FIELDS.filter(f => f[0] !== 'investment').map(f => '- ' + f[0] + ': ' + f[1] + (f[2] ? ' (' + f[2] + ')' : '')).join('\n')}
+${PROP_FIELDS.filter(f => !(f[3] || {}).auto).map(f => '- ' + f[0] + ': ' + f[1] + (f[2] ? ' (' + f[2] + ')' : '')).join('\n')}
 Return ONLY JSON. Each key maps to an object {"text": "the value in that field's format, free of [GAP] markers", "questions": ["open question for the author", ...], "source": "where it came from in a few words, e.g. Discovery notes, Granola call 12/3, RFP, Staffing estimate", "confidence": "high when stated in the sources, medium when inferred, low when thin"}. Use exactly those keys.
 
 <staffing_estimate>\n${propEstText() || '(no estimate yet)'}${((S.draft.est || {}).inputs || {}).start ? '\nPlanned start: ' + S.draft.est.inputs.start : ''}\n</staffing_estimate>\n\n${propContext()}`, 'prefill');
   if (!o) return false;
   P.meta = P.meta || {};
-  PROP_FIELDS.forEach(f => { const x = o[f[0]], obj = x && typeof x === 'object' ? x : { text: x }; let v = f[0] === 'investment' ? propEstText() : S_(obj.text).trim(); const qs = f[0] === 'investment' ? [] : A_(obj.questions).map(q => S_(q).trim()).filter(Boolean);
-    if (f[0] !== 'investment') v = v.replace(/\s*\[GAP:\s*([^\]]*)\]/gi, (m, q) => { if (q.trim()) qs.push(q.trim()); return ''; }).replace(/[ \t]+\n/g, '\n').trim();
-    if ((v || qs.length) && (all || !(P.intake[f[0]] || '').trim())) { P.intake[f[0]] = v; const cf = S_(obj.confidence).toLowerCase(); P.meta[f[0]] = { source: f[0] === 'investment' ? 'Staffing estimate' : S_(obj.source).trim().slice(0, 120), conf: ['high', 'medium', 'low'].includes(cf) ? cf : 'medium', q: qs.slice(0, 4) }; } });
+  PROP_FIELDS.forEach(f => { const x = o[f[0]], obj = x && typeof x === 'object' ? x : { text: x }; const au = (f[3] || {}).auto; let v = au ? propAuto(f[0]) : S_(obj.text).trim(); const qs = au ? [] : A_(obj.questions).map(q => S_(q).trim()).filter(Boolean);
+    if (!au) v = v.replace(/\s*\[GAP:\s*([^\]]*)\]/gi, (m, q) => { if (q.trim()) qs.push(q.trim()); return ''; }).replace(/[ \t]+\n/g, '\n').trim();
+    if ((v || qs.length) && (all || !(P.intake[f[0]] || '').trim())) { P.intake[f[0]] = v; const cf = S_(obj.confidence).toLowerCase(); P.meta[f[0]] = { source: au ? 'Staffing estimate' : S_(obj.source).trim().slice(0, 120), auto: au ? v : undefined, conf: ['high', 'medium', 'low'].includes(cf) ? cf : 'medium', q: qs.slice(0, 4) }; } });
   presentationSave(); return true;
 }
 function p0() { return S.cur.customer || 'the customer'; }
@@ -854,6 +869,7 @@ function presentationView() {
     return h('div', { class: 'fld', style: 'display:block;margin-top:14px' }, h('div', { class: 'fld-head' }, h('div', { class: 'fld-l' }, h('span', { class: 'small', style: 'font-weight:600' }, label), chip, hb),
       h('button', { type: 'button', class: 'ed-bul', title: 'Bulleted list (Ctrl/Cmd+Shift+8)', 'aria-label': 'Bulleted list for ' + label, onmousedown: e => { e.preventDefault(); toggleBullets(ta); } }, bulIcon())), ta, qbox); };
   if (!I.date) { I.date = todayISO(); queueDraft(); }
+  propAutoSync(P);
   const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', hidden: true, onchange: async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { I.logo = await logoData(f); presentationSave(); } catch (err) { toast('Logo: ' + (err.message || 'could not read the image'), 5000); } } });
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
     h('p', { class: 'hint' }, 'Claude pre-fills these customer facts from your notes, documents and the earlier tabs. Check anything marked Needs Your Answer or Review, and use the ? beside a field to see what it is for. Wording, the letter, titles, Torrent firm facts, team names and brand are finished in the proposal builder.'),

@@ -5,6 +5,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 ## [Unreleased]
 
 ### Changed
+- Presentation brief Timeline now comes from the Staffing Estimator's timeline (each phase with its weeks and start date, planned start, total duration and go-live) instead of being written by Claude. It stays in step with the estimate until you edit it. Governance details (steering cadence, sponsors) move to the proposal builder.
+
+### Changed
 - Presentation tab brief reduced to customer facts Claude can ground in your notes (audience, why now, customer quotes, success measures, competitors, timeline, team roles, pricing model, investment). Each field has a status (Ready, Review, Needs Your Answer, Optional) and a ? help popover with what it is for, a good answer, the format and where Claude drew it from. Claude now fills each field in a defined format and reports source and confidence. Signers, overview and proof, delivery model, appendix and brand cues move to the proposal builder; previously saved values are kept. Open questions are kept in a separate list under each field (dismissable) instead of [GAP] markers inside the text, and per-field rules keep the answers on purpose (audience limited to decision makers, success quotes about outcomes, timeline upcoming only, pricing only). Prompt change: output shape (text, questions, source, confidence), the gap-marker rule for this brief only, and the delivery model rule removed; the grounding rules (notes authoritative, no invention) are unchanged.
 
 ## [1.3.0] - 2026-12-15
