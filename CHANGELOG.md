@@ -4,6 +4,10 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-15
+
+Artifact version `1797363916-4dd3`.
+
 ### Fixed
 - Engagement Pillars: the Capabilities collapse/expand toggle now stays available after the draft is approved (it was hidden once locked). The exported document is unchanged.
 
