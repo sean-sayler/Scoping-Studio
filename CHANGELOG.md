@@ -5,7 +5,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 ## [Unreleased]
 
 ### Added
-- Presentation tab collects a proposal brief pre-filled by Claude from notes, documents and tabs 1 to 3 (audience, why now, success and baselines, differentiators and proof, signers, overview facts, team, delivery model and AI tools, timeline and governance, pricing model and licensing, appendix, brand cues, investment summary from the staffing estimate, deck style). "Request the Deck" hands the saved brief to Claude, who builds the deck as its own artifact with the Proposal Builder skill.
+- Presentation tab collects a proposal brief pre-filled by Claude from notes, documents and tabs 1 to 3 (audience, why now, success and baselines, differentiators and proof, signers, overview facts, team, delivery model and AI tools, timeline and governance, pricing model and licensing, appendix, brand cues, investment summary from the staffing estimate, deck style). "Build Deck" hands the saved brief to Claude, who builds the deck as its own artifact with the Proposal Builder skill.
 - New pre-fill prompt (grounding rules carried over) and a stored `proposal` field on the draft (additive, no migration).
 - Progress bars on the Presentation tab: one for the in-app draft, one that follows the deck build from a status document Claude updates (collection `decks`, additive).
 - Load Sample Project button (fictional data) for previewing the tabs.
