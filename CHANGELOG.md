@@ -5,6 +5,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 ## [Unreleased]
 
 ### Changed
+- Presentation brief: Timeline is now built from the Staffing Estimator and hidden from the user, like Proposed Team and Investment.
 - Presentation brief: Proposed Team is now built from the Staffing Estimator (workstream and roles) and hidden from the user; it goes to the deck builder automatically.
 
 ### Removed
