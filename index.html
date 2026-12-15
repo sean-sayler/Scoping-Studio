@@ -832,8 +832,7 @@ function presentationView() {
         h('button', { class: 'btn', onclick: () => saveDownload((p.customer || 'proposal').replace(/\W+/g, '_') + '_proposal_package.json', JSON.stringify(propPackage(), null, 2), 'application/json') }, 'Download Package')),
       deckProgressNode(),
       P.handoff ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Requested. Paste the copied line to Claude in the project chat. Your edits above are saved, so Claude always builds from the latest version.') : null,
-      h('div', { style: 'margin-top:10px' }, h('label', { class: 'small', style: 'font-weight:600' }, 'Link to the published deck'), h('input', { type: 'text', value: P.link || '', placeholder: 'https://claude.ai/artifact/…', style: 'width:100%', oninput: e => { P.link = e.target.value; queueDraft(); } })),
-      /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:6px' }, h('a', { href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the proposal deck ↗')) : null));
+      /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:12px' }, h('a', { class: 'btn primary', style: 'display:inline-block;text-decoration:none', href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the Proposal Deck ↗')) : null));
   }
   return h('div', {}, out);
 }
