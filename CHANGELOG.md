@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Changed
+- Presentation brief: Proposed Team is now built from the Staffing Estimator (workstream and roles) and hidden from the user; it goes to the deck builder automatically.
+
 ### Removed
 - Presentation brief: the Pricing Model and Licensing field. Pricing and investment now come only from the Staffing Estimator. Previously saved values are kept and still sent.
 
