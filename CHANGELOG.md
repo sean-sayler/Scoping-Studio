@@ -4,6 +4,17 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
+Artifact version `1797371924-b602`.
+
+### Changed
+- Presentation tab is now "Presentation Settings": Deck Style, Prepared By, Date and Customer Logo only. The earlier customer-fact fields (Audience and Decision Makers, Why Now, Customer Quotes, Goals With Numbers, Competitors, Pricing Model and Licensing) were removed because the deck builder takes those facts from the project itself. Previously saved values are kept and still sent.
+- The package sent to the deck builder now includes the inputs (notes and documents), the full solution design and the staffing estimate, plus the settings. The Build Deck line tells the builder to use them first and ask only for what they do not state.
+- Timeline, Proposed Team and Investment Summary are built from the Staffing Estimator and hidden; they go to the builder automatically.
+- Build Deck and Download JSON moved into an Actions menu at the top right, matching the other tabs. The Build the Deck card shows only after a build is requested.
+- Claude pre-fill is no longer run on the Presentation tab (the prompt remains in the code, unused).
+
 ## [1.3.0] - 2026-12-15
 
 Artifact version `1797364528-58ba`.
