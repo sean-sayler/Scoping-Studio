@@ -879,7 +879,7 @@ function presentationView() {
   if (!I.date) { I.date = todayISO(); queueDraft(); }
   propAutoSync(P);
   const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', hidden: true, onchange: async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { I.logo = await logoData(f); presentationSave(); } catch (err) { toast('Logo: ' + (err.message || 'could not read the image'), 5000); } } });
-  const out = [h('div', { class: 'card' }, h('h2', {}, 'Settings'),
+  const out = [h('div', { class: 'card' }, h('h2', {}, 'Presentation Settings'),
     h('p', { class: 'hint' }, 'The proposal is built from everything in this project: your inputs (notes, documents and meetings), the solution design and the staffing estimate. Set the deck options below; the rest is finished in the proposal builder.'),
     h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Deck Style'), h('select', { onchange: e => { I.style = e.target.value; queueDraft(); } }, [['both', 'Torrent Standard and Customer Branded'], ['standard', 'Torrent Standard'], ['personalized', 'Customer Branded']].map(o => h('option', { value: o[0], selected: (I.style || 'both') === o[0] }, o[1])))),
     h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Prepared By'), h('select', { onchange: e => { I.firm = e.target.value; queueDraft(); } }, [['torrent', 'Torrent Consulting'], ['zs', 'ZS']].map(o => h('option', { value: o[0], selected: (I.firm || 'torrent') === o[0] }, o[1])))),
