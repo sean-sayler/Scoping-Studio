@@ -4,6 +4,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+- Presentation brief: "Success Measures" is now "Goals With Numbers" with plainer help text, and the generated text follows one format per line ("Goal: current state → target"), with questions instead of invented numbers.
 ### Changed
 - Presentation brief: Timeline is now built from the Staffing Estimator and hidden from the user, like Proposed Team and Investment.
 - Presentation brief: Proposed Team is now built from the Staffing Estimator (workstream and roles) and hidden from the user; it goes to the deck builder automatically.
