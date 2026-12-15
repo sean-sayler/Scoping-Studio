@@ -7,6 +7,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 ### Fixed
 - Process diagrams from Lucidchart now load on an approved draft (they stayed on "Loading the diagram"). On an approved draft only the picture is fetched; steps are never changed.
 
+### Changed
+- Proposal Brief text boxes now size to fit their text automatically.
+
 ## [1.2.2] - 2026-12-15
 
 Artifact version `1797363916-4dd3`.
