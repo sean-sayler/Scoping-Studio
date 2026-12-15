@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Changed
+- Presentation tab brief reduced to customer facts Claude can ground in your notes (audience, why now, customer quotes, success measures, competitors, timeline, team roles, pricing model, investment). Each field has a status (Ready, Review, Needs Your Answer, Optional) and a ? help popover with what it is for, a good answer, the format and where Claude drew it from. Claude now fills each field in a defined format and reports source and confidence. Signers, overview and proof, delivery model, appendix and brand cues move to the proposal builder; previously saved values are kept. Prompt change: output shape and the removal of the delivery model rule; grounding rules unchanged.
+
 ## [1.3.0] - 2026-12-15
 
 Artifact version `1797364528-58ba`.
