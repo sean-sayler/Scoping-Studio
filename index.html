@@ -740,7 +740,7 @@ function propContext() {
   const pil = A_(s2.pillars).map(x => '- ' + S_(x.title) + ': ' + S_(x.description)).join('\n');
   return `<scoping_design>\nCustomer: ${p.customer}\nImplementation: ${p.impl}\nSolution overview: ${S_(s1.summary)}\nKey capabilities:\n${T_(s1.capabilities)}\nEngagement pillars:\n${pil}\n</scoping_design>\n\n` + buildSources().text;
 }
-function propIntakeText(P) { const i = P.intake; return ['Audience and decision makers: ' + i.audience, 'Why now: ' + i.why_now, 'Success in the customer\'s words: ' + i.success, 'Decision makers and criteria: ' + (i.decision_makers || ''), 'Competitors: ' + i.competitors, 'Our differentiators and proof: ' + i.differentiators, 'Letter signers (Torrent): ' + i.signers].filter(l => !/:\s*$/.test(l)).join('\n'); }
+function propIntakeText(P) { const i = P.intake; return ['Audience and decision makers: ' + i.audience, 'Why now: ' + i.why_now, 'Success in the customer\'s words: ' + i.success, 'Decision makers and criteria: ' + (i.decision_makers || ''), 'Competitors: ' + i.competitors, 'Our differentiators and proof: ' + i.differentiators, 'Letter signers (Torrent): ' + i.signers, 'Our Overview facts: ' + (i.overview || ''), 'Team and delivery model facts: ' + (i.team || '')].filter(l => !/:\s*$/.test(l)).join('\n'); }
 async function propAsk(prompt, key) {
   const st = S.pstate = S.pstate || {}; st.busy = key; st.err = ''; presentationRefresh();
   try {
@@ -764,11 +764,11 @@ TASK: Draft 3 or 4 win themes and 5 title options for the ${p.customer} proposal
 {"themes":[{"headline":"[Customer] [benefit] because [discriminator]","proof":"proof from the sources, or [GAP: question]"}],"titles":[{"title":"8 words or fewer","angle":"program|outcome|mission|moment|transformation"}],"recommended_title":0,"questions":["up to 4 short questions that would strengthen the story"]}
 
 ${propContext()}`, 'themes');
-  if (!o) return;
+  if (!o) return false;
   P.themes = A_(o.themes).map(t => ({ headline: S_(t.headline), proof: S_(t.proof) })).filter(t => t.headline.trim());
   P.titles = A_(o.titles).map(t => ({ title: S_(t.title), angle: S_(t.angle) })).filter(t => t.title.trim()).slice(0, 5);
   P.questions = A_(o.questions).map(S_).filter(Boolean).slice(0, 4);
-  P.rec = Number.isInteger(o.recommended_title) ? o.recommended_title : 0; P.title = ''; presentationSave();
+  P.rec = Number.isInteger(o.recommended_title) && o.recommended_title < P.titles.length ? o.recommended_title : 0; P.title = P.titles[P.rec] ? P.titles[P.rec].title : ''; presentationSave(); return true;
 }
 async function propLetter() {
   const P = propState(), p = S.cur;
@@ -787,9 +787,9 @@ TASK: Write the executive letter (240 to 300 words, plain paragraphs separated b
 {"letter":"...","toc":[{"section":"exact section name","headline":"customer-centered headline"}]}
 
 ${propContext()}`, 'letter');
-  if (!o) return;
+  if (!o) return false;
   P.letter = S_(o.letter); const by = {}; A_(o.toc).forEach(t => by[S_(t.section).trim().toLowerCase()] = S_(t.headline));
-  P.toc = PSECTIONS.map(s => ({ section: s, headline: by[s.toLowerCase()] || '' })); presentationSave();
+  P.toc = PSECTIONS.map(s => ({ section: s, headline: by[s.toLowerCase()] || '' })); presentationSave(); return true;
 }
 
 const EXEC_SLIDES = ['A Pivotal Moment', 'Our Understanding', 'Success Principles', 'Defining Success', 'Why Us'];
@@ -815,9 +815,9 @@ TASK: Write the text for Section 1, Executive Summary, as exactly these 5 slides
 Return ONLY JSON: {"slides":[{"slide":"exact slide name above","headline":"...","body":"bullets separated by \\n"}]}
 
 ${propContext()}`, 'exec');
-  if (!o) return;
+  if (!o) return false;
   const by = {}; A_(o.slides).forEach(x => by[S_(x.slide).trim().toLowerCase()] = x);
-  P.exec = EXEC_SLIDES.map(n => { const x = by[n.toLowerCase()] || {}; return { slide: n, headline: S_(x.headline), body: S_(x.body), ok: false }; }); presentationSave();
+  P.exec = EXEC_SLIDES.map(n => { const x = by[n.toLowerCase()] || {}; return { slide: n, headline: S_(x.headline), body: S_(x.body), ok: false }; }); presentationSave(); return true;
 }
 async function propPlans() {
   const P = propState(), p = S.cur;
@@ -837,9 +837,16 @@ Notes: "The Solution" should draw on the scoping design (platform, data, integra
 Return ONLY JSON: {"plans":[{"section":"exact name","slides":[{"title":"...","says":"...","theme":1}],"questions":["..."]}]}
 
 ${propContext()}`, 'plans');
-  if (!o) return;
+  if (!o) return false;
   const by = {}; A_(o.plans).forEach(x => by[S_(x.section).trim().toLowerCase()] = x);
-  P.plans = rest.map(n => { const x = by[n.toLowerCase()] || {}; return { section: n, slides: A_(x.slides).map(y => ({ title: S_(y.title), says: S_(y.says), theme: S_(y.theme) })), questions: A_(x.questions).map(S_).filter(Boolean).slice(0, 3) }; }); presentationSave();
+  P.plans = rest.map(n => { const x = by[n.toLowerCase()] || {}; return { section: n, slides: A_(x.slides).map(y => ({ title: S_(y.title), says: S_(y.says), theme: S_(y.theme) })), questions: A_(x.questions).map(S_).filter(Boolean).slice(0, 3) }; }); presentationSave(); return true;
+}
+
+async function propFirstPass() {
+  const st = S.pstate = S.pstate || {}; if (st.busy) return;
+  const steps = [['Win themes and titles', propThemes], ['Executive letter and contents', propLetter], ['Executive Summary slides', propExec], ['Plan for sections 4 to 7', propPlans]];
+  for (let i = 0; i < steps.length; i++) { st.step = 'Step ' + (i + 1) + ' of 4: ' + steps[i][0] + '…'; presentationRefresh(); const ok = await steps[i][1](); if (!ok) { st.step = ''; presentationRefresh(); toast('Stopped at: ' + steps[i][0] + '. Fix the issue and run again.', 5000); return; } }
+  st.step = ''; presentationRefresh(); toast('First pass done. Review and edit on this page.', 4000);
 }
 function propSectionCards(P, st, busy) {
   const out = [];
@@ -868,11 +875,12 @@ function presentationView() {
   const P = propState(), busy = !!st.busy, I = P.intake;
   const fld = (k, label, ph, rows) => h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('textarea', { rows: rows || 2, placeholder: ph || '', oninput: e => { I[k] = e.target.value; queueDraft(); } }, I[k] || ''));
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
-    h('p', { class: 'hint' }, 'Pulled from the earlier tabs: ' + (p.customer || 'customer') + ', the scoping design' + (d.est ? ', and the staffing estimate' : '') + ', plus your notes and documents. Add what only you know. Anything left blank is not invented.'),
+    h('p', { class: 'hint' }, 'Everything is on this page. Pre-filled from the earlier tabs: ' + (p.customer || 'customer') + ', the scoping design' + (d.est ? ', and the staffing estimate' : '') + ', plus your notes and documents. Add what only you know. Anything left blank is not invented.'),
     fld('audience', 'Audience and decision makers', 'Who reads and decides, and what criteria they use'), fld('why_now', 'Why now', 'The moment or pressure behind this program'),
     fld('success', 'Success in the customer\'s own words', 'Quotes or phrases from the customer'), fld('competitors', 'Competitors', ''), fld('differentiators', 'Our differentiators and proof', 'Programs, metrics and references you can stand behind'),
     fld('signers', 'Letter signers (3 to 5, names and titles)', 'e.g. Name, Title'),
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propThemes }, st.busy === 'themes' ? 'Drafting…' : (P.themes.length ? 'Redraft Themes and Titles' : 'Draft Win Themes and Titles'))))];
+    fld('overview', 'For Our Overview (optional)', 'Domain, four metrics, completed programs, accelerators'), fld('team', 'For How We\'ll Work Together (optional)', 'Proposed team names and titles, delivery model name, AI tools per phase'),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propFirstPass }, busy ? 'Working…' : (P.letter ? 'Regenerate Everything' : 'Generate First Pass')), h('span', { class: 'small muted', style: 'align-self:center' }, st.step || 'Drafts win themes, title, letter, contents, Executive Summary and the plan for sections 4 to 7 from whatever you fill in. All fields are optional.'))) ];
   if (st.err) out.push(h('div', { class: 'banner', role: 'alert' }, st.err));
   if (P.themes.length) {
     out.push(h('div', { class: 'card' }, h('h2', {}, 'Win Themes'), h('p', { class: 'hint' }, 'Edit freely. These drive the title, letter, contents and every section.'),
