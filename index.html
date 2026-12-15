@@ -605,6 +605,29 @@ async function openProject(id) {
 }
 
 /* ============ project create / delete ============ */
+
+const SAMPLE_NOTES = `SAMPLE PROJECT (fictional data for previewing the tabs)
+Discovery call notes, Iris Therapies, patient services program.
+
+Iris Therapies is a mid-size specialty pharma company preparing to launch IRIS-201, an injectable therapy for a rare autoimmune condition. Launch is planned for Q3 next year. Today patient enrollment runs on paper forms and a third-party hub vendor's portal. Case managers re-key data from faxed enrollment forms into the hub, and the field team has no view of where a patient is in the journey.
+
+Goals the VP of Patient Services stated: "One place where a case manager sees the whole patient story", cut enrollment-to-first-shipment time, and give field reimbursement managers visibility without exposing PHI they should not see.
+
+Scope for phase 1: Health Cloud for case management (enrollment, benefits verification, prior authorization tracking, copay assistance, refill reminders). A patient and HCP portal for e-enrollment and consent. Data Cloud to unify patient, HCP and prescriber identities across the hub vendor, the specialty pharmacy and the CRM. MuleSoft to integrate the hub vendor and two specialty pharmacies (inbound shipment status and dispense data). Agentforce to draft benefits verification summaries for case managers to review.
+
+Users: about 25 case managers, 8 field reimbursement managers, 4 program leads. Roughly 1,500 patients in year one (client estimate).
+
+Constraints: HIPAA, consent capture per state, a quality review of any patient-facing content. The client's Salesforce org is new; there is no existing CRM for patients.
+
+Open items from the call: which specialty pharmacies are in scope for launch was not decided. Hub vendor API access has not been confirmed. Veeva CRM integration for HCP data was mentioned but not scoped.`;
+async function loadSampleProject() {
+  if (!S.store) return;
+  if (S.gen && S.gen.running) { toast('A draft is already running'); return; }
+  await createProject('Iris Therapies (Sample)', 'Health Cloud for the patient services program, a patient and HCP portal, Data Cloud identity resolution, MuleSoft integration to the hub vendor and specialty pharmacies, and Agentforce benefits verification summaries');
+  const p = S.cur; p.notes = SAMPLE_NOTES; touchProject();
+  S.tab = 'draft'; render(); toast('Sample project created. Drafting now; this takes a few minutes. It will be approved automatically so tabs 3 and 4 unlock.', 6000);
+  try { await generate('full'); if (S.draft && !S.draft.approved) { S.draft.approved = { at: Date.now() }; onEdit(); renderTop(); rerender(); } } catch (e) { toast('Sample draft failed: ' + (e && e.message), 6000); }
+}
 function newProjectModal() { return createProject('', ''); }
 function legacyNewProjectModal() {
   const c = h('input', { type: 'text', placeholder: 'e.g. customer or company name' });
@@ -675,6 +698,7 @@ function renderSide() {
   const side = $('#side'); side.replaceChildren(
     h('div', { class: 'sidehead' }, h('button', { class: 'sidetoggle', title: 'Toggle sidebar', 'aria-label': 'Toggle sidebar', onclick: () => { S.sideShut = !S.sideShut; $('.app').classList.toggle('collapsed', !!S.sideShut); } }, '☰'), h('div', { class: 'brand' }, h('small', {}, 'Torrent Consulting'), h('b', {}, 'Scoping Studio'))),
     h('button', { class: 'newbtn', onclick: newProjectModal, disabled: !S.store }, h('span', { class: 'ic' }, '+'), h('span', { class: 'lbl' }, 'New Project')),
+    h('button', { class: 'newbtn', onclick: loadSampleProject, disabled: !S.store, title: 'Create a fictional project to preview the tabs' }, h('span', { class: 'ic' }, '★'), h('span', { class: 'lbl' }, 'Load Sample Project')),
     h('input', { class: 'sidesearch', type: 'search', placeholder: 'Search projects', 'aria-label': 'Search projects', value: S.q || '', oninput: e => { S.q = e.target.value; const el = $('#plist'); if (el) el.replaceChildren(...projectListNodes()); } }),
     h('div', { class: 'plist', id: 'plist' }, projectListNodes()),
     h('div', { class: 'sidefoot' },
@@ -813,7 +837,7 @@ function renderPage() {
   if (!S.cur) {
     pg.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, S.kind === 'connecting' ? 'Connecting…' : 'Start your first scoping project'),
       h('p', {}, 'Create a project per client. Add your scoping notes and any client documents, then generate the three scoping sections.'),
-      S.store ? h('button', { class: 'btn primary', onclick: newProjectModal }, '+ New Project') : null));
+      S.store ? h('div', { class: 'row', style: 'gap:8px;justify-content:center' }, h('button', { class: 'btn primary', onclick: newProjectModal }, '+ New Project'), h('button', { class: 'btn', onclick: loadSampleProject }, 'Load Sample Project')) : null));
     return;
   }
   if (S.tab === 'staffing' && !(S.draft && S.draft.approved)) S.tab = 'draft';
