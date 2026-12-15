@@ -846,6 +846,8 @@ function presentationView() {
     const hb = h('button', { type: 'button', class: 'hp-btn', 'aria-label': 'Help for ' + label, title: 'What this field is for', onclick: e => { e.preventDefault(); e.stopPropagation(); helpPop(hb, f, P); } }, '?');
     return h('div', { class: 'fld', style: 'display:block;margin-top:14px' }, h('div', { class: 'fld-head' }, h('div', { class: 'fld-l' }, h('span', { class: 'small', style: 'font-weight:600' }, label), chip, hb),
       h('button', { type: 'button', class: 'ed-bul', title: 'Bulleted list (Ctrl/Cmd+Shift+8)', 'aria-label': 'Bulleted list for ' + label, onmousedown: e => { e.preventDefault(); toggleBullets(ta); } }, bulIcon())), ta); };
+  if (!I.date) { I.date = todayISO(); queueDraft(); }
+  const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', hidden: true, onchange: async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { I.logo = await logoData(f); presentationSave(); } catch (err) { toast('Logo: ' + (err.message || 'could not read the image'), 5000); } } });
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
     h('p', { class: 'hint' }, 'Claude pre-fills these customer facts from your notes, documents and the earlier tabs. Check anything marked Needs Your Answer or Review, and use the ? beside a field to see what it is for. Wording, the letter, titles, Torrent firm facts, team names and brand are finished in the proposal builder.'),
     PROP_FIELDS.map(fld),
