@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Fixed
+- Dropdown arrows now have consistent spacing from the right edge of select fields.
+
 ### Added
 - Presentation tab collects a proposal brief pre-filled by Claude from notes, documents and tabs 1 to 3 (audience, why now, success and baselines, differentiators and proof, signers, overview facts, team, delivery model and AI tools, timeline and governance, pricing model and licensing, appendix, brand cues, investment summary from the staffing estimate, deck style). "Build Deck" hands the saved brief to Claude, who builds the deck as its own artifact with the Proposal Builder skill.
 - New pre-fill prompt (grounding rules carried over) and a stored `proposal` field on the draft (additive, no migration).
