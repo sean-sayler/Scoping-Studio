@@ -4,7 +4,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
-- Presentation tab: Build Deck and Download Package moved into an Actions menu at the top right, matching the other tabs. The Build the Deck card now shows only after a build is requested.
+- Presentation tab: Build Deck and Download JSON moved into an Actions menu at the top right, matching the other tabs. The Build the Deck card now shows only after a build is requested.
 - Presentation tab: removed the intro paragraph under Build the Deck.
 - Presentation tab: the "Proposal Brief" heading is now "Presentation Settings".
 - Presentation brief: removed the note under the intro about the estimator-fed fields.
