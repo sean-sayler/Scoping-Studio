@@ -807,7 +807,18 @@ async function deckPoll() {
 }
 function presentationSave() { queueDraft(); presentationRefresh(); }
 function presentationRefresh() { if (S.tab === 'presentation') renderPage(); }
-function propPackage() { const P = propState(), p = S.cur, d = S.draft; return { customer: p.customer, implementation: p.impl, brief: P.intake, scoping: { summary: S_((d.s1 || {}).summary), pillars: A_((d.s2 || {}).pillars).map(x => ({ title: S_(x.title), description: S_(x.description) })) }, estimate: propEstText(), generated: new Date().toISOString() }; }
+function todayISO() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
+function logoData(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = () => rej(new Error('could not read the file')); fr.onload = () => { const im = new Image(); im.onerror = () => rej(new Error('not a readable image')); im.onload = () => { const m = 600, k = Math.min(1, m / Math.max(im.width, im.height, 1)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/png')); }; im.src = fr.result; }; fr.readAsDataURL(file); });
+}
+function propSync(P) {
+  const p = S.cur, d = S.draft, s3 = d.s3 || {}, I = P.intake;
+  I.website = S_(p.website).trim();
+  I.assumptions = A_(s3.assumptions).map(c => S_(c.category) + ': ' + A_(c.items).map(i => S_(i.text)).filter(Boolean).join('; ')).join('\n');
+  I.out_of_scope = A_(s3.out_of_scope).map(i => '- ' + S_(i.text)).join('\n');
+  return I;
+}
+function propPackage() { const P = propState(), p = S.cur, d = S.draft; propSync(P); return { customer: p.customer, implementation: p.impl, brief: P.intake, scoping: { summary: S_((d.s1 || {}).summary), pillars: A_((d.s2 || {}).pillars).map(x => ({ title: S_(x.title), description: S_(x.description) })) }, estimate: propEstText(), generated: new Date().toISOString() }; }
 function presentationView() {
   const d = S.draft, p = S.cur, st = S.pstate = S.pstate || {};
   if (!d) return h('div', { class: 'empty' }, h('h2', {}, 'Customer Presentation'), h('p', {}, 'Generate and approve the scoping draft first. The proposal is built from it.'));
@@ -817,17 +828,26 @@ function presentationView() {
   if ((!P.prefilled || (missing && st.autoFor !== S.cur.id)) && !busy) { st.autoFor = S.cur.id; setTimeout(() => { if (!(S.pstate && S.pstate.busy)) propPrefill(false); }, 0); }
   const fld = (k, label, ph, rows) => { const ta = h('textarea', { rows: rows || 2, placeholder: ph || '', class: 'autosz', oninput: e => { I[k] = e.target.value; queueDraft(); fitTa(ta); }, onkeydown: e => bulletKey(e, ta) }, I[k] || ''); setTimeout(() => fitTa(ta), 0); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitTa(ta));
     return h('div', { class: 'fld', style: 'display:block;margin-top:10px' }, h('div', { class: 'fld-head' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('button', { type: 'button', class: 'ed-bul', title: 'Bulleted list (Ctrl/Cmd+Shift+8)', 'aria-label': 'Bulleted list for ' + label, onmousedown: e => { e.preventDefault(); toggleBullets(ta); } }, bulIcon())), ta); };
+  if (!I.date) { I.date = todayISO(); queueDraft(); }
+  const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', hidden: true, onchange: async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { I.logo = await logoData(f); presentationSave(); } catch (err) { toast('Logo: ' + (err.message || 'could not read the image'), 5000); } } });
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
     h('p', { class: 'hint' }, 'Claude pre-fills these from your notes, documents and the earlier tabs. Edit anything, then request the deck. Items it could not find are marked [GAP: question] for you to answer; nothing is invented.'),
     PROP_FIELDS.map(f => fld(f[0], f[1], f[2], ['team', 'overview', 'success_measures', 'investment', 'timeline', 'delivery_model'].includes(f[0]) ? 3 : 2)),
     h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Deck style'), h('select', { onchange: e => { I.style = e.target.value; queueDraft(); } }, [['both', 'Torrent Standard and Customer Branded'], ['standard', 'Torrent Standard'], ['personalized', 'Customer Branded']].map(o => h('option', { value: o[0], selected: (I.style || 'both') === o[0] }, o[1])))),
+    h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Prepared by'), h('select', { onchange: e => { I.firm = e.target.value; queueDraft(); } }, [['torrent', 'Torrent Consulting'], ['zs', 'ZS']].map(o => h('option', { value: o[0], selected: (I.firm || 'torrent') === o[0] }, o[1])))),
+    h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Proposal date'), h('input', { type: 'date', value: I.date || '', style: 'max-width:220px', onchange: e => { I.date = e.target.value || todayISO(); queueDraft(); } }), h('div', { class: 'small muted' }, 'Defaults to today. You can change it later in the proposal builder.')),
+    h('div', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Customer logo'),
+      h('div', { class: 'row', style: 'gap:12px;align-items:center;margin-top:6px' },
+        I.logo ? h('img', { src: I.logo, alt: 'Customer logo', style: 'max-height:56px;max-width:200px;background:#fff;border:1px solid var(--mist);border-radius:6px;padding:6px' }) : h('span', { class: 'small muted' }, 'No logo uploaded'),
+        h('button', { type: 'button', class: 'btn sm', onclick: () => logoIn.click() }, I.logo ? 'Replace Logo' : 'Upload Logo'),
+        I.logo ? h('button', { type: 'button', class: 'btn sm', onclick: () => { delete I.logo; presentationSave(); } }, 'Remove') : null), logoIn),
     h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('button', { class: 'btn sm', disabled: busy, onclick: () => propPrefill(false) }, st.busy === 'prefill' ? 'Reading sources…' : 'Fill Empty Fields From Sources'), h('button', { class: 'btn sm', disabled: busy, onclick: () => askConfirm('Replace every field above with a fresh pre-fill from the sources? Your edits are lost.', () => propPrefill(true), 'Replace') }, 'Redo All Fields')),
     null)];
   if (st.err) out.push(h('div', { class: 'banner', role: 'alert' }, st.err));
   {
     out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
       h('p', { class: 'hint' }, 'Everything Claude needs is on this page. Claude reads it as saved, builds the proposal as its own deck page in the Proposal Builder format, and shows the slide layout choices there so you can pick them visually. Comment on that page and send to Claude to have edits made in place.'),
-      h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('button', { class: 'btn primary', onclick: () => { P.handoff = Date.now(); S.deck = { pid: S.cur.id, status: 'requested', pct: 0, steps: DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' })), updated: Date.now() }; try { S.store.saveDeck && S.store.saveDeck(S.cur.id, S.deck); } catch (e) {} presentationSave(); deckPoll(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief).', 'Copied. Paste it to Claude in the project chat.'); } }, P.handoff ? 'Re-Build Deck' : 'Build Deck'),
+      h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('button', { class: 'btn primary', onclick: () => { propSync(P); P.handoff = Date.now(); S.deck = { pid: S.cur.id, status: 'requested', pct: 0, steps: DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' })), updated: Date.now() }; try { S.store.saveDeck && S.store.saveDeck(S.cur.id, S.deck); } catch (e) {} presentationSave(); deckPoll(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief).', 'Copied. Paste it to Claude in the project chat.'); } }, P.handoff ? 'Re-Build Deck' : 'Build Deck'),
         h('button', { class: 'btn', onclick: () => saveDownload((p.customer || 'proposal').replace(/\W+/g, '_') + '_proposal_package.json', JSON.stringify(propPackage(), null, 2), 'application/json') }, 'Download Package')),
       deckProgressNode(),
       P.handoff ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Requested. Paste the copied line to Claude in the project chat. Your edits above are saved, so Claude always builds from the latest version.') : null,

@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Added
+- Presentation tab: "Prepared by" (Torrent Consulting or ZS), proposal date (defaults to today) and customer logo upload on the proposal brief. When the deck is requested, the customer website and the Assumptions and Out of Scope text are copied into the saved brief too. All additive fields on `draft.proposal.intake`, no migration.
+
 ### Fixed
 - Process diagrams from Lucidchart now load on an approved draft (they stayed on "Loading the diagram"). On an approved draft only the picture is fetched; steps are never changed.
 
