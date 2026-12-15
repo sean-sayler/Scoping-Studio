@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Added
+- Bulleted lists in the Solution Design text editor: a "• Bulleted list" button, Ctrl/Cmd+Shift+8, and Enter continues a bullet (Enter on an empty bullet ends the list). Stored as plain "- " lines, so no data change.
+
 ### Fixed
 - Dropdown arrows now have consistent spacing from the right edge of select fields.
 
