@@ -734,24 +734,15 @@ function renderTop() {
         return h('button', { class: 'tab' + (S.tab === k ? ' on' : '') + (locked ? ' locked' : ''), role: 'tab', 'aria-selected': String(S.tab === k), 'aria-disabled': String(locked), title: locked ? 'Approve the draft (Actions, Approve Draft) to unlock the staffing estimator' : '', onclick: () => { if (locked) { toast('Approve the draft first, from the Actions menu on Solution Design'); return; } S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : k === 'draft' ? '2 · Solution Design' : k === 'staffing' ? '3 · Staffing Estimator' : '4 · Presentation'); })));
   renderSaveStatus();
 }
-/* ===== Presentation tab (proposal planning) =====
-   Structure and stage order come from the Proposal Builder skill (anthropic-skills:proposal-builder).
-   RE-SYNC THIS BLOCK if the skill changes: PSECTIONS, PROP_RULES and the stage order (intake, win themes, titles, letter, TOC). */
-const PSECTIONS = ['Executive Summary', 'Our Overview', "How We'll Work Together", 'The Solution', 'Roadmap & Program Structure', 'Investment', 'Appendix'];
-const PROP_RULES = `PROPOSAL RULES (from the Proposal Builder skill)
-- Customer at the center: name the customer first and more often than Torrent; use the customer's own words from the sources. Win themes drive the story.
-- Win theme format: "[Customer] [benefit] because [discriminator]. Proof: [...]". Never invent facts, proof, quotes, clients, metrics, programs, names or targets. If proof is not in the sources, write [GAP: what proof is needed].
-- Titles: 5 options, each 8 words or fewer, spanning program, outcome, mission, moment and transformation angles.
-- Executive letter: 240 to 300 words: thanks and reframe; understanding of the customer; win themes as benefit plus proof; commitment. Signers are people at Torrent; do not invent names.
-- Table of contents has exactly these sections, in order: ${PSECTIONS.map((s, i) => '0' + (i + 1) + ' ' + s).join('; ')}. Write one customer-centered headline per section.
-- Tone: confident, clean, professional, trust-forward. No hype (avoid seamless, robust, cutting-edge, leverage, best-in-class, holistic).`;
+/* ===== Presentation tab (proposal brief) =====
+   The app only collects and pre-fills the brief. The deck itself (structure, slide text, layout options) is built by a Claude session
+   with the Proposal Builder skill (anthropic-skills:proposal-builder) from the saved brief, and published as its own page. */
 function propState() { const d = S.draft; if (!d.proposal) d.proposal = { intake: { audience: '', why_now: '', success: '', decision_makers: '', competitors: '', differentiators: '', signers: '', style: 'both' }, themes: [], titles: [], title: '', letter: '', toc: [] }; const P = d.proposal; P.intake = P.intake || {}; P.themes = A_(P.themes); P.titles = A_(P.titles); P.toc = A_(P.toc); return P; }
 function propContext() {
   const d = S.draft, p = S.cur; const s1 = d.s1 || {}; const s2 = d.s2 || {};
   const pil = A_(s2.pillars).map(x => '- ' + S_(x.title) + ': ' + S_(x.description)).join('\n');
   return `<scoping_design>\nCustomer: ${p.customer}\nImplementation: ${p.impl}\nSolution overview: ${S_(s1.summary)}\nKey capabilities:\n${T_(s1.capabilities)}\nEngagement pillars:\n${pil}\n</scoping_design>\n\n` + buildSources().text;
 }
-function propIntakeText(P) { const i = P.intake; return ['Audience and decision makers: ' + i.audience, 'Why now: ' + i.why_now, 'Success in the customer\'s words: ' + i.success, 'Decision makers and criteria: ' + (i.decision_makers || ''), 'Competitors: ' + i.competitors, 'Our differentiators and proof: ' + i.differentiators, 'Letter signers (Torrent): ' + i.signers, 'Our Overview facts: ' + (i.overview || ''), 'Team and delivery model facts: ' + (i.team || ''), 'Customer brand cues: ' + (i.brand || ''), 'Investment summary (from the staffing estimate): ' + (i.investment || '')].filter(l => !/:\s*$/.test(l)).join('\n'); }
 async function propAsk(prompt, key) {
   const st = S.pstate = S.pstate || {}; st.busy = key; st.err = ''; presentationRefresh();
   try {
@@ -790,123 +781,6 @@ ${propContext()}`, 'prefill');
   presentationSave(); return true;
 }
 function p0() { return S.cur.customer || 'the customer'; }
-async function propThemes() {
-  const P = propState(), p = S.cur;
-  const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
-- <scoping_notes> are authoritative; <client_documents> are supporting. Use only what is in the sources and the proposal intake below. Where proof or a fact is missing, use [GAP: specific question].
-
-${PROP_RULES}
-
-PROPOSAL INTAKE (from the author)
-${propIntakeText(P) || '(none provided)'}
-
-TASK: Draft 3 or 4 win themes and 5 title options for the ${p.customer} proposal. Return ONLY JSON:
-{"themes":[{"headline":"[Customer] [benefit] because [discriminator]","proof":"proof from the sources, or [GAP: question]"}],"titles":[{"title":"8 words or fewer","angle":"program|outcome|mission|moment|transformation"}],"recommended_title":0,"questions":["up to 4 short questions that would strengthen the story"]}
-
-${propContext()}`, 'themes');
-  if (!o) return false;
-  P.themes = A_(o.themes).map(t => ({ headline: S_(t.headline), proof: S_(t.proof) })).filter(t => t.headline.trim());
-  P.titles = A_(o.titles).map(t => ({ title: S_(t.title), angle: S_(t.angle) })).filter(t => t.title.trim()).slice(0, 5);
-  P.questions = A_(o.questions).map(S_).filter(Boolean).slice(0, 4);
-  P.rec = Number.isInteger(o.recommended_title) && o.recommended_title < P.titles.length ? o.recommended_title : 0; P.title = P.titles[P.rec] ? P.titles[P.rec].title : ''; presentationSave(); return true;
-}
-async function propLetter() {
-  const P = propState(), p = S.cur;
-  const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
-- <scoping_notes> are authoritative; <client_documents> are supporting. Use only what is in the sources, the intake and the approved themes. Missing facts become [GAP: question]. Do not invent signer names; address the letter from "the Torrent Consulting team" unless signers are given.
-
-${PROP_RULES}
-
-PROPOSAL TITLE: ${P.title}
-APPROVED WIN THEMES
-${P.themes.map((t, i) => (i + 1) + '. ' + t.headline + ' Proof: ' + t.proof).join('\n')}
-PROPOSAL INTAKE
-${propIntakeText(P) || '(none)'}
-
-TASK: Write the executive letter (240 to 300 words, plain paragraphs separated by blank lines) and the table of contents headlines. Return ONLY JSON:
-{"letter":"...","toc":[{"section":"exact section name","headline":"customer-centered headline"}]}
-
-${propContext()}`, 'letter');
-  if (!o) return false;
-  P.letter = S_(o.letter); const by = {}; A_(o.toc).forEach(t => by[S_(t.section).trim().toLowerCase()] = S_(t.headline));
-  P.toc = PSECTIONS.map(s => ({ section: s, headline: by[s.toLowerCase()] || '' })); presentationSave(); return true;
-}
-
-const EXEC_SLIDES = ['A Pivotal Moment', 'Our Understanding', 'Success Principles', 'Defining Success', 'Why Us'];
-async function propExec() {
-  const P = propState(), p = S.cur;
-  const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
-- <scoping_notes> are authoritative; <client_documents> are supporting. Use only what is in the sources, the intake and the approved themes. Never invent metrics, quotes, programs or targets. Missing facts become [GAP: question].
-
-${PROP_RULES}
-
-PROPOSAL TITLE: ${P.title}
-APPROVED WIN THEMES
-${P.themes.map((t, i) => (i + 1) + '. ' + t.headline + ' Proof: ' + t.proof).join('\n')}
-PROPOSAL INTAKE
-${propIntakeText(P) || '(none)'}
-
-TASK: Write the text for Section 1, Executive Summary, as exactly these 5 slides, in this order. Customer first, in the customer's words. Bullets are one line each, starting with "- ".
-1. "A Pivotal Moment": headline "A Pivotal Moment for ${p.customer}", then 3 to 5 drivers as "- Driver: one-line detail".
-2. "Our Understanding": who the program supports, what it enables, what we will deliver, constraints, as 4 labelled bullets.
-3. "Success Principles": a tagline "Designing for X, Y and Z", then 4 to 6 principles as "- Principle: one-line practice".
-4. "Defining Success": 4 or 5 outcomes as "- Outcome | KPI: measurable indicator or [GAP: question] | Phase 1: what is delivered first".
-5. "Why Us": need and proof pairs as "- Customer need | Our proof", then one excitement line.
-Return ONLY JSON: {"slides":[{"slide":"exact slide name above","headline":"...","body":"bullets separated by \\n"}]}
-
-${propContext()}`, 'exec');
-  if (!o) return false;
-  const by = {}; A_(o.slides).forEach(x => by[S_(x.slide).trim().toLowerCase()] = x);
-  P.exec = EXEC_SLIDES.map(n => { const x = by[n.toLowerCase()] || {}; return { slide: n, headline: S_(x.headline), body: S_(x.body), ok: false }; }); presentationSave(); return true;
-}
-async function propPlans() {
-  const P = propState(), p = S.cur;
-  const rest = PSECTIONS.slice(3);
-  const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
-- <scoping_notes> are authoritative. Use only the sources, intake and approved themes. Never invent. Missing facts become [GAP: question].
-
-${PROP_RULES}
-
-APPROVED WIN THEMES
-${P.themes.map((t, i) => (i + 1) + '. ' + t.headline).join('\n')}
-CONTENTS HEADLINES
-${P.toc.map(t => t.section + ': ' + t.headline).join('\n')}
-
-TASK: For each of these sections, plan 3 to 5 slides as text only (a slide title and one sentence on what it says and which win theme it supports), plus up to 3 questions the author must answer. Sections: ${rest.join('; ')}.
-Notes: "The Solution" should draw on the scoping design (platform, data, integration, security). "Roadmap & Program Structure" covers phases, governance and team. "Investment" covers pricing approach and assumptions; state figures only from the investment summary in the intake, never from memory. "Appendix" holds supporting material.
-Return ONLY JSON: {"plans":[{"section":"exact name","slides":[{"title":"...","says":"...","theme":1}],"questions":["..."]}]}
-
-${propContext()}`, 'plans');
-  if (!o) return false;
-  const by = {}; A_(o.plans).forEach(x => by[S_(x.section).trim().toLowerCase()] = x);
-  P.plans = rest.map(n => { const x = by[n.toLowerCase()] || {}; return { section: n, slides: A_(x.slides).map(y => ({ title: S_(y.title), says: S_(y.says), theme: S_(y.theme) })), questions: A_(x.questions).map(S_).filter(Boolean).slice(0, 3) }; }); presentationSave(); return true;
-}
-
-async function propFirstPass() {
-  const st = S.pstate = S.pstate || {}; if (st.busy) return;
-  st.n = 0; const steps = [['Win themes and titles', propThemes], ['Executive letter and contents', propLetter], ['Executive Summary slides', propExec], ['Plan for sections 4 to 7', propPlans]];
-  for (let i = 0; i < steps.length; i++) { st.n = i; st.step = 'Step ' + (i + 1) + ' of 4: ' + steps[i][0] + '…'; presentationRefresh(); const ok = await steps[i][1](); if (!ok) { st.step = ''; presentationRefresh(); toast('Stopped at: ' + steps[i][0] + '. Fix the issue and run again.', 5000); return; } }
-  st.n = 4; st.step = ''; presentationRefresh(); toast('First pass done. Review and edit on this page.', 4000);
-}
-function propSectionCards(P, st, busy) {
-  const out = [];
-  out.push(h('div', { class: 'card' }, h('h2', {}, 'Section 1 · Executive Summary'), h('p', { class: 'hint' }, 'Five slides. Edit the words, then mark each slide approved.'),
-    h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propExec }, st.busy === 'exec' ? 'Writing…' : (P.exec && P.exec.length ? 'Rewrite All Five Slides' : 'Write Executive Summary'))),
-    A_(P.exec).map(x => h('div', { style: 'margin-top:14px;padding-top:10px;border-top:1px solid var(--mist)' },
-      h('div', { class: 'row', style: 'gap:8px;align-items:center;justify-content:space-between' }, h('span', { class: 'small', style: 'font-weight:700' }, (EXEC_SLIDES.indexOf(x.slide) + 1) + ' · ' + x.slide), h('button', { class: 'btn sm' + (x.ok ? ' primary' : ''), onclick: () => { x.ok = !x.ok; presentationSave(); } }, x.ok ? 'Approved' : 'Approve')),
-      h('input', { type: 'text', value: x.headline, style: 'width:100%;margin-top:6px;font-weight:600', oninput: e => { x.headline = e.target.value; queueDraft(); } }),
-      h('textarea', { rows: 6, style: 'margin-top:6px', oninput: e => { x.body = e.target.value; x.ok = false; queueDraft(); } }, x.body)))));
-  if (P.exec && P.exec.length) {
-    out.push(h('div', { class: 'card' }, h('h2', {}, 'Sections 2 to 7 · Plan'),
-      h('p', { class: 'hint' }, 'Section 2 (Our Overview) and Section 3 (How We\'ll Work Together) are mostly Torrent template slides and need a few facts from you: the domain and tailored header, four metrics, completed programs, and for Section 3 the team names, titles and headshots, the delivery model name and the AI tools per phase. Sections 4 to 7 are planned below as text first.'),
-      h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propPlans }, st.busy === 'plans' ? 'Planning…' : (P.plans && P.plans.length ? 'Replan Sections 4 to 7' : 'Plan Sections 4 to 7'))),
-      A_(P.plans).map((pl, i) => h('div', { style: 'margin-top:14px' }, h('div', { class: 'small', style: 'font-weight:700' }, '0' + (i + 4) + ' · ' + pl.section),
-        pl.slides.map(sl => h('div', { class: 'row', style: 'gap:8px;margin-top:6px' }, h('input', { type: 'text', value: sl.title, style: 'flex:1;font-weight:600', oninput: e => { sl.title = e.target.value; queueDraft(); } }), h('input', { type: 'text', value: sl.says, style: 'flex:3', oninput: e => { sl.says = e.target.value; queueDraft(); } }))),
-        pl.questions.length ? h('ul', { style: 'margin:6px 0 0' }, pl.questions.map(q => h('li', { class: 'small' }, q))) : null))));
-  }
-  return out;
-}
-
 const DECK_STEPS = ['Request received', 'Reading the saved brief', 'Gathering template assets', 'Cover and brand', 'Letter and contents', 'Section 1: Executive Summary', 'Sections 2 and 3', 'Sections 4 to 7 and Appendix', 'Layout options for your review', 'Publishing the deck page'];
 function progressBar(pct, ok) { return h('div', { class: 'pbar' + (ok ? ' ok' : ''), role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, h('i', { style: 'width:' + Math.max(2, Math.min(100, pct)) + '%' })); }
 function deckProgressNode() {
@@ -936,7 +810,7 @@ async function deckPoll() {
 }
 function presentationSave() { queueDraft(); presentationRefresh(); }
 function presentationRefresh() { if (S.tab === 'presentation') renderPage(); }
-function propPackage() { const P = propState(), p = S.cur, d = S.draft; return { customer: p.customer, implementation: p.impl, title: P.title, intake: P.intake, win_themes: P.themes, executive_letter: P.letter, toc: P.toc, executive_summary: A_(P.exec).map(x => ({ slide: x.slide, headline: x.headline, body: x.body, approved: !!x.ok })), section_plans: A_(P.plans), scoping: { summary: S_((d.s1 || {}).summary), pillars: A_((d.s2 || {}).pillars).map(x => ({ title: S_(x.title), description: S_(x.description) })) }, estimate_included: !!d.est, generated: new Date().toISOString() }; }
+function propPackage() { const P = propState(), p = S.cur, d = S.draft; return { customer: p.customer, implementation: p.impl, brief: P.intake, scoping: { summary: S_((d.s1 || {}).summary), pillars: A_((d.s2 || {}).pillars).map(x => ({ title: S_(x.title), description: S_(x.description) })) }, estimate: propEstText(), generated: new Date().toISOString() }; }
 function presentationView() {
   const d = S.draft, p = S.cur, st = S.pstate = S.pstate || {};
   if (!d) return h('div', { class: 'empty' }, h('h2', {}, 'Customer Presentation'), h('p', {}, 'Generate and approve the scoping draft first. The proposal is built from it.'));
@@ -945,30 +819,13 @@ function presentationView() {
   if (!P.prefilled && !busy) setTimeout(() => { if (!P.prefilled && !(S.pstate && S.pstate.busy)) propPrefill(false); }, 0);
   const fld = (k, label, ph, rows) => h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('textarea', { rows: rows || 2, placeholder: ph || '', oninput: e => { I[k] = e.target.value; queueDraft(); } }, I[k] || ''));
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
-    h('p', { class: 'hint' }, 'Claude pre-fills these from your notes, documents and the earlier tabs. Edit anything, then generate. Items it could not find are marked [GAP: question] for you to answer; nothing is invented.'),
+    h('p', { class: 'hint' }, 'Claude pre-fills these from your notes, documents and the earlier tabs. Edit anything, then request the deck. Items it could not find are marked [GAP: question] for you to answer; nothing is invented.'),
     PROP_FIELDS.map(f => fld(f[0], f[1], f[2], f[0] === 'team' || f[0] === 'overview' ? 3 : 2)),
     h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Deck style'), h('select', { onchange: e => { I.style = e.target.value; queueDraft(); } }, [['both', 'Both: Torrent standard and customer-branded'], ['standard', 'Torrent standard only'], ['personalized', 'Customer-branded only']].map(o => h('option', { value: o[0], selected: (I.style || 'both') === o[0] }, o[1])))),
     h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('button', { class: 'btn sm', disabled: busy, onclick: () => propPrefill(false) }, st.busy === 'prefill' ? 'Reading sources…' : 'Fill Empty Fields From Sources'), h('button', { class: 'btn sm', disabled: busy, onclick: () => askConfirm('Replace every field above with a fresh pre-fill from the sources? Your edits are lost.', () => propPrefill(true), 'Replace') }, 'Redo All Fields')),
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propFirstPass }, busy ? 'Working…' : (P.letter ? 'Regenerate Everything From These Fields' : 'Generate Proposal From These Fields')), h('span', { class: 'small muted', style: 'align-self:center' }, st.step || 'Drafts win themes, title, letter, contents, Executive Summary and the plan for sections 4 to 7 from the fields above.'))) ];
-  if (st.step) out.push(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { class: 'small' }, 'Drafting the proposal'), h('span', { class: 'small muted' }, Math.round(((st.n || 0) / 4) * 100) + '%')), progressBar(((st.n || 0) + 0.5) / 4 * 100), h('div', { class: 'small muted', style: 'margin-top:6px' }, st.step)));
+    null)];
   if (st.err) out.push(h('div', { class: 'banner', role: 'alert' }, st.err));
-  if (P.themes.length) {
-    out.push(h('div', { class: 'card' }, h('h2', {}, 'Win Themes'), h('p', { class: 'hint' }, 'Edit freely. These drive the title, letter, contents and every section.'),
-      P.themes.map(t => h('div', { style: 'margin-top:10px' }, h('textarea', { rows: 2, style: 'font-weight:600', oninput: e => { t.headline = e.target.value; queueDraft(); } }, t.headline), h('textarea', { rows: 2, oninput: e => { t.proof = e.target.value; queueDraft(); } }, t.proof))),
-      A_(P.questions).length ? h('div', { style: 'margin-top:12px' }, h('div', { class: 'small', style: 'font-weight:600' }, 'Questions that would strengthen the story'), h('ul', {}, P.questions.map(q => h('li', { class: 'small' }, q)))) : null));
-    out.push(h('div', { class: 'card' }, h('h2', {}, 'Title'), h('p', { class: 'hint' }, 'Choose one, or type your own. The letter is written after you choose.'),
-      P.titles.map((t, i) => h('div', { class: 'row', style: 'gap:10px;margin-top:8px;align-items:center' }, h('button', { class: 'btn sm' + (P.title === t.title ? ' primary' : ''), onclick: () => { P.title = t.title; presentationSave(); } }, P.title === t.title ? 'Chosen' : 'Choose'), h('span', {}, t.title), h('span', { class: 'small muted' }, t.angle + (i === P.rec ? ' · recommended' : '')))),
-      h('textarea', { rows: 1, style: 'margin-top:10px', placeholder: 'Or type a title', oninput: e => { P.title = e.target.value; queueDraft(); } }, P.titles.some(t => t.title === P.title) ? '' : P.title)));
-  }
-  if (P.title) {
-    out.push(h('div', { class: 'card' }, h('h2', {}, 'Executive Letter and Contents'),
-      h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propLetter }, st.busy === 'letter' ? 'Writing…' : (P.letter ? 'Rewrite Letter and Contents' : 'Write Letter and Contents'))),
-      P.letter ? h('div', {}, h('textarea', { rows: 14, style: 'margin-top:10px', oninput: e => { P.letter = e.target.value; queueDraft(); } }, P.letter),
-        h('div', { class: 'small muted' }, 'Target 240 to 300 words.'),
-        P.toc.map((t, i) => h('div', { class: 'row', style: 'gap:8px;margin-top:8px;align-items:center' }, h('span', { class: 'small', style: 'font-weight:600;min-width:210px' }, '0' + (i + 1) + ' ' + t.section), h('input', { type: 'text', value: t.headline, style: 'flex:1', oninput: e => { t.headline = e.target.value; queueDraft(); } })))) : null));
-  }
-  if (P.letter) out.push(...propSectionCards(P, st, busy));
-  if (P.letter) {
+  {
     out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
       h('p', { class: 'hint' }, 'Everything Claude needs is on this page. Claude reads it as saved, builds the proposal as its own deck page in the Proposal Builder format, and shows the slide layout choices there so you can pick them visually. Comment on that page and send to Claude to have edits made in place.'),
       h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('button', { class: 'btn primary', onclick: () => { P.handoff = Date.now(); S.deck = { pid: S.cur.id, status: 'requested', pct: 0, steps: DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' })), updated: Date.now() }; try { S.store.saveDeck && S.store.saveDeck(S.cur.id, S.deck); } catch (e) {} presentationSave(); deckPoll(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief).', 'Copied. Paste it to Claude in the project chat.'); } }, P.handoff ? 'Copy Request Again' : 'Request the Deck'),

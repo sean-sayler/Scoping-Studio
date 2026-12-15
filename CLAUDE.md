@@ -34,7 +34,7 @@ Data model notes: a project is `{id, customer, impl, notes, noteFiles, website, 
 
 ## Presentation tab (proposal)
 
-Search `Presentation tab (proposal planning)` in `index.html`. It copies the structure of the Proposal Builder skill (`anthropic-skills:proposal-builder`): `PSECTIONS`, `PROP_RULES` and the stage order. Re-sync those when the skill changes. The app only plans text (stored in `S.draft.proposal`); a Claude session renders the decks from the copied package and publishes them as their own private page, because the artifact runtime cannot publish artifacts and comment-driven edits are made by a Claude session.
+Search `Presentation tab (proposal brief)` in `index.html`. The app only collects and pre-fills a brief (`PROP_FIELDS`, stored in `S.draft.proposal.intake`, with the investment field built from the staffing estimate by `propEstText`). It does not write slides. A Claude session reads the saved brief from the app's db, builds the deck with the Proposal Builder skill (`anthropic-skills:proposal-builder`) as its own private artifact (slide layout options are chosen visually there, edits are made through artifact comments), and writes progress to the `decks/<projectId>` document (`status`, `pct`, `steps`, `link`) that the tab polls to show the progress bar. The artifact runtime cannot publish artifacts, which is why the build runs in a Claude session.
 
 ## Artifact capabilities and connectors
 
