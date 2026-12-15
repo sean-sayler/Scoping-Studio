@@ -2615,7 +2615,7 @@ async function lucidSync(p, manual) {
   try {
     const mcp = await claude.use('mcp'); if (!mcp) throw { code: 'not_granted' };
     const fresh = { cache: { staleTime: 0, gcTime: 60000, refresh: true } };
-    const [img, doc] = await Promise.all([mcp.callTool('Lucid', 'lucid_export_document_as_PNG', { document_id: p.lucid.id }, fresh), mcp.callTool('Lucid', 'fetch', { id: p.lucid.id }, fresh).catch(e => { if (manual) throw e; return null; })]);
+    const [img, doc] = await Promise.all([mcp.callTool('Lucid', 'lucid_export_document_as_PNG', { document_id: p.lucid.id }, fresh), LK() ? null : mcp.callTool('Lucid', 'fetch', { id: p.lucid.id }, fresh).catch(e => { if (manual) throw e; return null; })]);
     const im = A_(img.content).find(c => c.type === 'image'); if (!im) throw { message: 'Lucid returned no picture for this document.' };
     S.lucidImg[p.id] = { src: await cropMargins('data:' + (im.mimeType || 'image/png') + ';base64,' + im.data, 6), at: Date.now() };
     let changed = false;
@@ -2710,7 +2710,7 @@ function processCard(d, p, i, list) {
     const im = S.lucidImg[p.id], er = S.lucidErr[p.id];
     if (p.lucid && im) dg.replaceChildren(h('img', { src: im.src, alt: (p.title || 'Process') + ' diagram', style: 'display:block;margin:0 auto;max-width:100%;height:auto' }));
     else dg.replaceChildren(h('div', { class: 'd-mockempty' }, p.lucid ? (er || 'Loading the diagram from Lucidchart…') : (busy || lbusy) ? 'Claude is creating this diagram in Lucidchart…' : p.steps.length ? 'Not in Lucidchart yet. Choose Create In Lucidchart.' : 'No steps yet.'));
-    if (p.lucid && !S.static && !LK() && !S.lucidSynced.has(p.id)) { S.lucidSynced.add(p.id); setTimeout(() => lucidSync(p, false), 0); }
+    if (p.lucid && !S.static && !S.lucidSynced.has(p.id)) { S.lucidSynced.add(p.id); setTimeout(() => lucidSync(p, false), 0); }
   };
   const stepIdx = s => p.steps.indexOf(s) + 1;
   const drawDetail = () => {
