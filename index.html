@@ -750,6 +750,23 @@ async function propAsk(prompt, key) {
     return parseJson(out.text);
   } catch (e) { st.err = (e && e.message) || 'Something went wrong.'; return null; } finally { st.busy = ''; presentationRefresh(); }
 }
+
+const PROP_FIELDS = [['audience', 'Audience and decision makers', 'Who reads and decides, and what criteria they use'], ['why_now', 'Why now', 'The moment or pressure behind this program'], ['success', 'Success in the customer\'s own words', 'Quotes or phrases from the customer'], ['competitors', 'Competitors', ''], ['differentiators', 'Our differentiators and proof', 'Programs, metrics and references you can stand behind'], ['signers', 'Letter signers (3 to 5, names and titles)', 'e.g. Name, Title'], ['overview', 'For Our Overview', 'Domain, four metrics, completed programs, accelerators'], ['team', 'For How We\'ll Work Together', 'Proposed team names and titles, delivery model name, AI tools per phase']];
+async function propPrefill(all) {
+  const P = propState(), st = S.pstate = S.pstate || {}; P.prefilled = true;
+  const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
+- <scoping_notes> are authoritative; <client_documents> are supporting. Fill each field ONLY from facts in the sources. Never invent people, names, metrics, quotes, competitors, programs or proof. When a field cannot be filled from the sources, write one short [GAP: specific question for the author]. Quote the customer's own words where the sources contain them.
+
+TASK: Pre-fill the proposal brief for ${p0()}. Each value is 1 to 4 plain sentences or short lines. Fields:
+${PROP_FIELDS.map(f => '- ' + f[0] + ': ' + f[1] + (f[2] ? ' (' + f[2] + ')' : '')).join('\n')}
+Return ONLY JSON with exactly those keys as strings.
+
+${propContext()}`, 'prefill');
+  if (!o) return false;
+  PROP_FIELDS.forEach(f => { const v = S_(o[f[0]]).trim(); if (v && (all || !(P.intake[f[0]] || '').trim())) P.intake[f[0]] = v; });
+  presentationSave(); return true;
+}
+function p0() { return S.cur.customer || 'the customer'; }
 async function propThemes() {
   const P = propState(), p = S.cur;
   const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
@@ -873,14 +890,13 @@ function presentationView() {
   const d = S.draft, p = S.cur, st = S.pstate = S.pstate || {};
   if (!d) return h('div', { class: 'empty' }, h('h2', {}, 'Customer Presentation'), h('p', {}, 'Generate and approve the scoping draft first. The proposal is built from it.'));
   const P = propState(), busy = !!st.busy, I = P.intake;
+  if (!P.prefilled && !busy) setTimeout(() => { if (!P.prefilled && !(S.pstate && S.pstate.busy)) propPrefill(false); }, 0);
   const fld = (k, label, ph, rows) => h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('textarea', { rows: rows || 2, placeholder: ph || '', oninput: e => { I[k] = e.target.value; queueDraft(); } }, I[k] || ''));
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
-    h('p', { class: 'hint' }, 'Everything is on this page. Pre-filled from the earlier tabs: ' + (p.customer || 'customer') + ', the scoping design' + (d.est ? ', and the staffing estimate' : '') + ', plus your notes and documents. Add what only you know. Anything left blank is not invented.'),
-    fld('audience', 'Audience and decision makers', 'Who reads and decides, and what criteria they use'), fld('why_now', 'Why now', 'The moment or pressure behind this program'),
-    fld('success', 'Success in the customer\'s own words', 'Quotes or phrases from the customer'), fld('competitors', 'Competitors', ''), fld('differentiators', 'Our differentiators and proof', 'Programs, metrics and references you can stand behind'),
-    fld('signers', 'Letter signers (3 to 5, names and titles)', 'e.g. Name, Title'),
-    fld('overview', 'For Our Overview (optional)', 'Domain, four metrics, completed programs, accelerators'), fld('team', 'For How We\'ll Work Together (optional)', 'Proposed team names and titles, delivery model name, AI tools per phase'),
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propFirstPass }, busy ? 'Working…' : (P.letter ? 'Regenerate Everything' : 'Generate First Pass')), h('span', { class: 'small muted', style: 'align-self:center' }, st.step || 'Drafts win themes, title, letter, contents, Executive Summary and the plan for sections 4 to 7 from whatever you fill in. All fields are optional.'))) ];
+    h('p', { class: 'hint' }, 'Claude pre-fills these from your notes, documents and the earlier tabs. Edit anything, then generate. Items it could not find are marked [GAP: question] for you to answer; nothing is invented.'),
+    PROP_FIELDS.map(f => fld(f[0], f[1], f[2], f[0] === 'team' || f[0] === 'overview' ? 3 : 2)),
+    h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('button', { class: 'btn sm', disabled: busy, onclick: () => propPrefill(false) }, st.busy === 'prefill' ? 'Reading sources…' : 'Fill Empty Fields From Sources'), h('button', { class: 'btn sm', disabled: busy, onclick: () => askConfirm('Replace every field above with a fresh pre-fill from the sources? Your edits are lost.', () => propPrefill(true), 'Replace') }, 'Redo All Fields')),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propFirstPass }, busy ? 'Working…' : (P.letter ? 'Regenerate Everything From These Fields' : 'Generate Proposal From These Fields')), h('span', { class: 'small muted', style: 'align-self:center' }, st.step || 'Drafts win themes, title, letter, contents, Executive Summary and the plan for sections 4 to 7 from the fields above.'))) ];
   if (st.err) out.push(h('div', { class: 'banner', role: 'alert' }, st.err));
   if (P.themes.length) {
     out.push(h('div', { class: 'card' }, h('h2', {}, 'Win Themes'), h('p', { class: 'hint' }, 'Edit freely. These drive the title, letter, contents and every section.'),
