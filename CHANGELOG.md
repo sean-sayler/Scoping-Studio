@@ -4,29 +4,16 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
-- Presentation tab: Build Deck and Download JSON moved into an Actions menu at the top right, matching the other tabs. The Build the Deck card now shows only after a build is requested.
-- Presentation tab: removed the intro paragraph under Build the Deck.
-- Presentation tab: the "Proposal Brief" heading is now "Presentation Settings".
-- Presentation brief: removed the note under the intro about the estimator-fed fields.
-- Presentation brief: removed Why Now, Customer Quotes and Goals With Numbers. The page now holds only Deck Style, Prepared By, Date and Customer Logo. The proposal package and the Build Deck line now send the inputs (notes and documents), the full solution design and the staffing estimate, and the builder takes the customer facts from them. Previously saved values are kept and still sent. The Claude pre-fill step on this tab is no longer run.
-- Presentation brief: removed the Audience and Decision Makers field. The builder collects decision makers and criteria itself. Previously saved values are kept and still sent.
-- Presentation brief: "Success Measures" is now "Goals With Numbers" with plainer help text, and the generated text follows one format per line ("Goal: current state → target"), with questions instead of invented numbers.
-### Changed
-- Presentation brief: Timeline is now built from the Staffing Estimator and hidden from the user, like Proposed Team and Investment.
-- Presentation brief: Proposed Team is now built from the Staffing Estimator (workstream and roles) and hidden from the user; it goes to the deck builder automatically.
+## [1.4.0] - 2026-12-15
 
-### Removed
-- Presentation brief: the Competitors field (optional, only framed one slide). The builder asks if it matters. Previously saved values are kept and still sent.
-- Presentation brief: the Pricing Model and Licensing field. Pricing and investment now come only from the Staffing Estimator. Previously saved values are kept and still sent.
+Artifact version `1797371924-b602`.
 
 ### Changed
-- Presentation brief: the Investment Summary is built from the live estimate and sent to the deck builder without being shown (the tab only notes that pricing is pulled from the Staffing Estimator) (total cost, hours and weeks, blended rate, cost by phase group, team, key assumptions, open items). It updates when the estimate changes. The deck builder is told not to ask for pricing.
-
-### Changed
-- Presentation brief Timeline now comes from the Staffing Estimator's timeline (each phase with its weeks and start date, planned start, total duration and go-live) instead of being written by Claude. It stays in step with the estimate until you edit it. Governance details (steering cadence, sponsors) move to the proposal builder.
-
-### Changed
-- Presentation tab brief reduced to customer facts Claude can ground in your notes (audience, why now, customer quotes, success measures, competitors, timeline, team roles, pricing model, investment). Each field has a status (Ready, Review, Needs Your Answer, Optional) and a ? help popover with what it is for, a good answer, the format and where Claude drew it from. Claude now fills each field in a defined format and reports source and confidence. Signers, overview and proof, delivery model, appendix and brand cues move to the proposal builder; previously saved values are kept. Open questions are kept in a separate list under each field (dismissable) instead of [GAP] markers inside the text, and per-field rules keep the answers on purpose (audience limited to decision makers, success quotes about outcomes, timeline upcoming only, pricing only). Prompt change: output shape (text, questions, source, confidence), the gap-marker rule for this brief only, and the delivery model rule removed; the grounding rules (notes authoritative, no invention) are unchanged.
+- Presentation tab is now "Presentation Settings": Deck Style, Prepared By, Date and Customer Logo only. The earlier customer-fact fields (Audience and Decision Makers, Why Now, Customer Quotes, Goals With Numbers, Competitors, Pricing Model and Licensing) were removed because the deck builder takes those facts from the project itself. Previously saved values are kept and still sent.
+- The package sent to the deck builder now includes the inputs (notes and documents), the full solution design and the staffing estimate, plus the settings. The Build Deck line tells the builder to use them first and ask only for what they do not state.
+- Timeline, Proposed Team and Investment Summary are built from the Staffing Estimator and hidden; they go to the builder automatically.
+- Build Deck and Download JSON moved into an Actions menu at the top right, matching the other tabs. The Build the Deck card shows only after a build is requested.
+- Claude pre-fill is no longer run on the Presentation tab (the prompt remains in the code, unused).
 
 ## [1.3.0] - 2026-12-15
 
