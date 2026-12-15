@@ -4,6 +4,10 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
+Artifact version `1797363124-85b8`.
+
 ### Added
 - Bulleted lists in the Solution Design text editor: a bulleted-list icon button, Ctrl/Cmd+Shift+8, and Enter continues a bullet (Enter on an empty bullet ends the list). Stored as plain "- " lines, so no data change.
 
