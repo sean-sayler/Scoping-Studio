@@ -4,6 +4,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+- Presentation brief: removed Why Now, Customer Quotes and Goals With Numbers. The page now holds only Deck Style, Prepared By, Date and Customer Logo. The proposal package and the Build Deck line now send the inputs (notes and documents), the full solution design and the staffing estimate, and the builder takes the customer facts from them. Previously saved values are kept and still sent. The Claude pre-fill step on this tab is no longer run.
 - Presentation brief: removed the Audience and Decision Makers field. The builder collects decision makers and criteria itself. Previously saved values are kept and still sent.
 - Presentation brief: "Success Measures" is now "Goals With Numbers" with plainer help text, and the generated text follows one format per line ("Goal: current state → target"), with questions instead of invented numbers.
 ### Changed
