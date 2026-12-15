@@ -740,7 +740,7 @@ function propContext() {
   const pil = A_(s2.pillars).map(x => '- ' + S_(x.title) + ': ' + S_(x.description)).join('\n');
   return `<scoping_design>\nCustomer: ${p.customer}\nImplementation: ${p.impl}\nSolution overview: ${S_(s1.summary)}\nKey capabilities:\n${T_(s1.capabilities)}\nEngagement pillars:\n${pil}\n</scoping_design>\n\n` + buildSources().text;
 }
-function propIntakeText(P) { const i = P.intake; return ['Audience and decision makers: ' + i.audience, 'Why now: ' + i.why_now, 'Success in the customer\'s words: ' + i.success, 'Decision makers and criteria: ' + (i.decision_makers || ''), 'Competitors: ' + i.competitors, 'Our differentiators and proof: ' + i.differentiators, 'Letter signers (Torrent): ' + i.signers, 'Our Overview facts: ' + (i.overview || ''), 'Team and delivery model facts: ' + (i.team || '')].filter(l => !/:\s*$/.test(l)).join('\n'); }
+function propIntakeText(P) { const i = P.intake; return ['Audience and decision makers: ' + i.audience, 'Why now: ' + i.why_now, 'Success in the customer\'s words: ' + i.success, 'Decision makers and criteria: ' + (i.decision_makers || ''), 'Competitors: ' + i.competitors, 'Our differentiators and proof: ' + i.differentiators, 'Letter signers (Torrent): ' + i.signers, 'Our Overview facts: ' + (i.overview || ''), 'Team and delivery model facts: ' + (i.team || ''), 'Customer brand cues: ' + (i.brand || ''), 'Investment summary (from the staffing estimate): ' + (i.investment || '')].filter(l => !/:\s*$/.test(l)).join('\n'); }
 async function propAsk(prompt, key) {
   const st = S.pstate = S.pstate || {}; st.busy = key; st.err = ''; presentationRefresh();
   try {
@@ -751,19 +751,31 @@ async function propAsk(prompt, key) {
   } catch (e) { st.err = (e && e.message) || 'Something went wrong.'; return null; } finally { st.busy = ''; presentationRefresh(); }
 }
 
-const PROP_FIELDS = [['audience', 'Audience and decision makers', 'Who reads and decides, and what criteria they use'], ['why_now', 'Why now', 'The moment or pressure behind this program'], ['success', 'Success in the customer\'s own words', 'Quotes or phrases from the customer'], ['competitors', 'Competitors', ''], ['differentiators', 'Our differentiators and proof', 'Programs, metrics and references you can stand behind'], ['signers', 'Letter signers (3 to 5, names and titles)', 'e.g. Name, Title'], ['overview', 'For Our Overview', 'Domain, four metrics, completed programs, accelerators'], ['team', 'For How We\'ll Work Together', 'Proposed team names and titles, delivery model name, AI tools per phase']];
+const PROP_FIELDS = [['audience', 'Audience and decision makers', 'Who reads and decides, and what criteria they use'], ['why_now', 'Why now', 'The moment or pressure behind this program'], ['success', 'Success in the customer\'s own words', 'Quotes or phrases from the customer'], ['competitors', 'Competitors', ''], ['differentiators', 'Our differentiators and proof', 'Programs, metrics and references you can stand behind'], ['signers', 'Letter signers (3 to 5, names and titles)', 'e.g. Name, Title'], ['overview', 'For Our Overview', 'Domain, four metrics, completed programs, accelerators'], ['team', 'For How We\'ll Work Together', 'Proposed team names and titles, delivery model name, AI tools per phase'], ['brand', 'Customer brand cues for the personalized deck', 'Logo, primary colors, motifs, terminology the customer uses'], ['investment', 'Investment summary (from the staffing estimate)', 'Effort, duration, team shape, key assumptions']];
+
+function propEstText() {
+  const e = (S.draft || {}).est; if (!e) return '';
+  const tabs = A_((e.sheet || {}).tabs), snap = (tabs[tabs.length - 1] || {}).snap || {}; const n = e.notes || {};
+  const fmt = v => Number(v).toLocaleString('en-US');
+  const L = [];
+  if (snap.hours) L.push('Estimated effort: ' + fmt(snap.hours) + ' hours over about ' + (snap.weeks || '?') + ' weeks' + (snap.cost ? ', estimated cost USD ' + fmt(snap.cost) + ' (no contingency)' : '') + '.');
+  if (A_(snap.roles).length) L.push('Team: ' + A_(snap.roles).join('; ') + '.');
+  if (A_(n.assumptions).length) L.push('Key assumptions: ' + A_(n.assumptions).slice(0, 6).map(S_).join(' '));
+  if (A_(n.tbds).length) L.push('Open items that could change the estimate: ' + A_(n.tbds).slice(0, 6).map(S_).join(' '));
+  return L.join('\n');
+}
 async function propPrefill(all) {
   const P = propState(), st = S.pstate = S.pstate || {}; P.prefilled = true;
   const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
-- <scoping_notes> are authoritative; <client_documents> are supporting. Fill each field ONLY from facts in the sources. Never invent people, names, metrics, quotes, competitors, programs or proof. When a field cannot be filled from the sources, write one short [GAP: specific question for the author]. Quote the customer's own words where the sources contain them.
+- <scoping_notes> are authoritative; <client_documents> are supporting. Fill each field ONLY from facts in the sources. Write every value as presentation-ready copy that can go on a slide or into the letter as is: customer-first, plain, specific, no commentary about the sources and no first-person remarks. Use short lines starting with "- " where a list reads better. Never invent people, names, metrics, quotes, competitors, programs or proof. When a field cannot be filled from the sources, write one short [GAP: specific question for the author]. Quote the customer's own words where the sources contain them.
 
 TASK: Pre-fill the proposal brief for ${p0()}. Each value is 1 to 4 plain sentences or short lines. Fields:
-${PROP_FIELDS.map(f => '- ' + f[0] + ': ' + f[1] + (f[2] ? ' (' + f[2] + ')' : '')).join('\n')}
+${PROP_FIELDS.filter(f => f[0] !== 'investment').map(f => '- ' + f[0] + ': ' + f[1] + (f[2] ? ' (' + f[2] + ')' : '')).join('\n')}
 Return ONLY JSON with exactly those keys as strings.
 
 ${propContext()}`, 'prefill');
   if (!o) return false;
-  PROP_FIELDS.forEach(f => { const v = S_(o[f[0]]).trim(); if (v && (all || !(P.intake[f[0]] || '').trim())) P.intake[f[0]] = v; });
+  PROP_FIELDS.forEach(f => { const v = f[0] === 'investment' ? propEstText() : S_(o[f[0]]).trim(); if (v && (all || !(P.intake[f[0]] || '').trim())) P.intake[f[0]] = v; });
   presentationSave(); return true;
 }
 function p0() { return S.cur.customer || 'the customer'; }
@@ -850,7 +862,7 @@ CONTENTS HEADLINES
 ${P.toc.map(t => t.section + ': ' + t.headline).join('\n')}
 
 TASK: For each of these sections, plan 3 to 5 slides as text only (a slide title and one sentence on what it says and which win theme it supports), plus up to 3 questions the author must answer. Sections: ${rest.join('; ')}.
-Notes: "The Solution" should draw on the scoping design (platform, data, integration, security). "Roadmap & Program Structure" covers phases, governance and team. "Investment" covers pricing approach and assumptions; do not state any figure that is not in the sources. "Appendix" holds supporting material.
+Notes: "The Solution" should draw on the scoping design (platform, data, integration, security). "Roadmap & Program Structure" covers phases, governance and team. "Investment" covers pricing approach and assumptions; state figures only from the investment summary in the intake, never from memory. "Appendix" holds supporting material.
 Return ONLY JSON: {"plans":[{"section":"exact name","slides":[{"title":"...","says":"...","theme":1}],"questions":["..."]}]}
 
 ${propContext()}`, 'plans');
@@ -895,6 +907,7 @@ function presentationView() {
   const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
     h('p', { class: 'hint' }, 'Claude pre-fills these from your notes, documents and the earlier tabs. Edit anything, then generate. Items it could not find are marked [GAP: question] for you to answer; nothing is invented.'),
     PROP_FIELDS.map(f => fld(f[0], f[1], f[2], f[0] === 'team' || f[0] === 'overview' ? 3 : 2)),
+    h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Deck style'), h('select', { onchange: e => { I.style = e.target.value; queueDraft(); } }, [['both', 'Both: Torrent standard and customer-branded'], ['standard', 'Torrent standard only'], ['personalized', 'Customer-branded only']].map(o => h('option', { value: o[0], selected: (I.style || 'both') === o[0] }, o[1])))),
     h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('button', { class: 'btn sm', disabled: busy, onclick: () => propPrefill(false) }, st.busy === 'prefill' ? 'Reading sources…' : 'Fill Empty Fields From Sources'), h('button', { class: 'btn sm', disabled: busy, onclick: () => askConfirm('Replace every field above with a fresh pre-fill from the sources? Your edits are lost.', () => propPrefill(true), 'Replace') }, 'Redo All Fields')),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', disabled: busy, onclick: propFirstPass }, busy ? 'Working…' : (P.letter ? 'Regenerate Everything From These Fields' : 'Generate Proposal From These Fields')), h('span', { class: 'small muted', style: 'align-self:center' }, st.step || 'Drafts win themes, title, letter, contents, Executive Summary and the plan for sections 4 to 7 from the fields above.'))) ];
   if (st.err) out.push(h('div', { class: 'banner', role: 'alert' }, st.err));
@@ -916,9 +929,10 @@ function presentationView() {
   if (P.letter) out.push(...propSectionCards(P, st, busy));
   if (P.letter) {
     out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
-      h('p', { class: 'hint' }, 'When the brief, title, letter and contents look right, hand them to Claude. Claude builds the Torrent standard and customer-branded decks in the Proposal Builder format and publishes them as a private page. Comment on that page and send to Claude to have edits made.'),
-      h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn primary', onclick: () => { P.handoff = Date.now(); presentationSave(); copyText(JSON.stringify(propPackage(), null, 2)); toast('Proposal package copied. Paste it into Claude with "Build the proposal deck".'); } }, 'Copy Proposal Package'),
+      h('p', { class: 'hint' }, 'Everything Claude needs is on this page. Claude reads it as saved, builds the proposal as its own deck page in the Proposal Builder format, and shows the slide layout choices there so you can pick them visually. Comment on that page and send to Claude to have edits made in place.'),
+      h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('button', { class: 'btn primary', onclick: () => { P.handoff = Date.now(); presentationSave(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief).', 'Copied. Paste it to Claude in the project chat.'); } }, P.handoff ? 'Copy Request Again' : 'Request the Deck'),
         h('button', { class: 'btn', onclick: () => saveDownload((p.customer || 'proposal').replace(/\W+/g, '_') + '_proposal_package.json', JSON.stringify(propPackage(), null, 2), 'application/json') }, 'Download Package')),
+      P.handoff ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Requested. Paste the copied line to Claude in the project chat. Your edits above are saved, so Claude always builds from the latest version.') : null,
       h('div', { style: 'margin-top:10px' }, h('label', { class: 'small', style: 'font-weight:600' }, 'Link to the published deck'), h('input', { type: 'text', value: P.link || '', placeholder: 'https://claude.ai/artifact/…', style: 'width:100%', oninput: e => { P.link = e.target.value; queueDraft(); } })),
       /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:6px' }, h('a', { href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the proposal deck ↗')) : null));
   }
