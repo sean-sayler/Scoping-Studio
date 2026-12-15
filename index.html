@@ -151,7 +151,7 @@ a.btn{text-decoration:none;display:inline-block}
 .ed ul{margin:0 0 .5em;padding-left:20px}
 .ed .ph{color:#7a8da0;font-style:italic}
 .ed-in{width:100%;border:1px solid var(--mid);border-radius:6px;padding:8px 10px;background:#fff;line-height:1.55}
-.ed-bar{display:flex;justify-content:flex-end;margin-bottom:4px}.ed-bul{border:1px solid var(--mist);background:#fff;color:var(--navy);border-radius:6px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer}.ed-bul:hover{border-color:var(--mid);background:var(--bg)}
+.ed-bar{display:flex;justify-content:flex-end;margin-bottom:4px}.ed-bul{border:1px solid var(--mist);background:#fff;color:var(--navy);border-radius:6px;padding:5px 8px;line-height:0;cursor:pointer}.ed-ico{display:inline-flex}.ed-bul:hover{border-color:var(--mid);background:var(--bg)}
 .gap{background:rgba(220,103,50,.14);border-bottom:2px solid var(--orange);border-radius:3px;padding:0 3px;font-weight:600}
 .tagtxt{background:var(--navy);color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;letter-spacing:.04em}
 .chipbtn{all:unset;cursor:pointer;background:var(--navy);color:#fff;border-radius:4px;padding:1px 7px;font-size:10.5px;font-weight:800;letter-spacing:.06em;margin-right:8px;vertical-align:1px}
@@ -1429,7 +1429,7 @@ function ed(obj, key, o = {}) {
   const start = () => {
     if (box.dataset.editing) return; box.dataset.editing = '1';
     const ta = o.single ? h('input', { class: 'ed-in', type: 'text' }) : h('textarea', { class: 'ed-in', rows: 3 }); ta.value = obj[key] || '';
-    if (o.single) box.replaceChildren(ta); else box.replaceChildren(h('div', { class: 'ed-bar' }, h('button', { type: 'button', class: 'ed-bul', title: 'Turn the selected lines into a bulleted list (Ctrl/Cmd+Shift+8)', onmousedown: e => { e.preventDefault(); toggleBullets(ta); } }, '• Bulleted list')), ta); const fit = () => { if (!o.single) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 4 + 'px'; } };
+    if (o.single) box.replaceChildren(ta); else box.replaceChildren(h('div', { class: 'ed-bar' }, h('button', { type: 'button', class: 'ed-bul', title: 'Bulleted list (Ctrl/Cmd+Shift+8)', 'aria-label': 'Bulleted list', onmousedown: e => { e.preventDefault(); toggleBullets(ta); } }, bulIcon())), ta); const fit = () => { if (!o.single) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 4 + 'px'; } };
     ta.addEventListener('input', fit);
     if (!o.single) ta.addEventListener('keydown', e => bulletKey(e, ta));
     ta.addEventListener('blur', () => { const nv = ta.value; delete box.dataset.editing; if (nv !== (obj[key] || '')) { obj[key] = nv; if (o.after) o.after(); onEdit(); } paint(); });
@@ -1441,6 +1441,11 @@ function ed(obj, key, o = {}) {
   paint(); return box;
 }
 /* Bulleted-list helpers for the multi-line draft editor. Bullets are stored as plain "- " lines, which rich() and toMarkdown() already render as lists. */
+function bulIcon() {
+  const w = document.createElement('span'); w.className = 'ed-ico';
+  w.innerHTML = '<svg viewBox="0 0 512 512" width="16" height="16" aria-hidden="true" fill="currentColor"><circle cx="42" cy="85" r="42"/><circle cx="42" cy="256" r="42"/><circle cx="42" cy="427" r="42"/><rect x="149" y="64" width="363" height="42" rx="21"/><rect x="149" y="235" width="363" height="42" rx="21"/><rect x="149" y="406" width="363" height="42" rx="21"/></svg>';
+  return w;
+}
 function toggleBullets(ta) {
   const v = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
   const s0 = v.lastIndexOf('\n', a - 1) + 1; let e0 = v.indexOf('\n', b); if (e0 < 0) e0 = v.length;
