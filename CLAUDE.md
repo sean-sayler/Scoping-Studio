@@ -32,6 +32,10 @@ Script sections, in order (marked by `/* ===== ... ===== */` comments):
 
 Data model notes: a project is `{id, customer, impl, notes, noteFiles, website, style, updated, hasDraft, tab, ...}`; its draft is stored as a JSON string in the `drafts` collection (`{pid, json, prev, updated}`); files hold extracted text only (originals are never stored). The estimate lives in `S.draft.est`. Legacy work-item category names are migrated by `catNorm` / `LEGACY_CAT`, and `fixS1Label` migrates an old label; keep these migrations when changing names so saved projects still load.
 
+## Presentation tab (proposal)
+
+Search `Presentation tab (proposal planning)` in `index.html`. It copies the structure of the Proposal Builder skill (`anthropic-skills:proposal-builder`): `PSECTIONS`, `PROP_RULES` and the stage order. Re-sync those when the skill changes. The app only plans text (stored in `S.draft.proposal`); a Claude session renders the decks from the copied package and publishes them as their own private page, because the artifact runtime cannot publish artifacts and comment-driven edits are made by a Claude session.
+
 ## Artifact capabilities and connectors
 
 The artifact's declared capabilities (read with `read_declaration`; must match what the code calls, otherwise calls fail with `not_granted` or `not_in_manifest`):
