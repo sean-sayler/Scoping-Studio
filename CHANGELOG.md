@@ -4,6 +4,9 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+### Removed
+- Presentation brief: the Pricing Model and Licensing field. It only informs the Investment section, so the builder asks for it there. Previously saved values are kept and still sent.
+
 ### Changed
 - Presentation brief Timeline now comes from the Staffing Estimator's timeline (each phase with its weeks and start date, planned start, total duration and go-live) instead of being written by Claude. It stays in step with the estimate until you edit it. Governance details (steering cadence, sponsors) move to the proposal builder.
 
