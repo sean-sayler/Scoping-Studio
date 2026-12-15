@@ -32,6 +32,10 @@ Script sections, in order (marked by `/* ===== ... ===== */` comments):
 
 Data model notes: a project is `{id, customer, impl, notes, noteFiles, website, style, updated, hasDraft, tab, ...}`; its draft is stored as a JSON string in the `drafts` collection (`{pid, json, prev, updated}`); files hold extracted text only (originals are never stored). The estimate lives in `S.draft.est`. Legacy work-item category names are migrated by `catNorm` / `LEGACY_CAT`, and `fixS1Label` migrates an old label; keep these migrations when changing names so saved projects still load.
 
+## Presentation tab (proposal)
+
+Search `Presentation tab (proposal brief)` in `index.html`. The app only collects and pre-fills a brief (`PROP_FIELDS`, stored in `S.draft.proposal.intake`, with the investment field built from the staffing estimate by `propEstText`). It does not write slides. A Claude session reads the saved brief from the app's db, builds the deck with the Proposal Builder skill (`anthropic-skills:proposal-builder`) as its own private artifact (slide layout options are chosen visually there, edits are made through artifact comments), and writes progress to the `decks/<projectId>` document (`status`, `pct`, `steps`, `link`) that the tab polls to show the progress bar. The artifact runtime cannot publish artifacts, which is why the build runs in a Claude session.
+
 ## Artifact capabilities and connectors
 
 The artifact's declared capabilities (read with `read_declaration`; must match what the code calls, otherwise calls fail with `not_granted` or `not_in_manifest`):

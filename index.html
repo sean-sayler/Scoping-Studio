@@ -124,6 +124,12 @@ a.btn{text-decoration:none;display:inline-block}
 .step.fail{border-color:var(--orange)}
 .bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;width:35%;background:var(--soft);animation:slide 1.2s infinite ease-in-out}
+.pbar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+.pbar i{display:block;height:100%;background:var(--navy);border-radius:6px;transition:width .4s ease}
+.pbar.ok i{background:var(--soft)}
+.pstep{display:flex;gap:8px;align-items:baseline;font-size:12px;margin-top:4px;color:var(--mid)}
+.pstep.done{color:var(--navy)}
+.pstep.active{color:var(--navy);font-weight:700}
 @keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
 .banner{border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--soft)}
 .banner.warn{border-left-color:var(--orange)}
@@ -504,6 +510,7 @@ class DbStore {
     try { const vs = await this.listVersions(id); await Promise.all(vs.map(v => this.deleteVersion(v.id))); } catch (e) {}
     try { const ms = await this.listMocks(id); await Promise.all(ms.map(m => this.deleteMock(m.id))); } catch (e) {}
     await this.col('drafts').doc(id).delete();
+    try { await this.col('decks').doc(id).delete(); } catch (e) {}
     await this.col('projects').doc(id).delete();
   }
   listFiles(pid) { return this.all(this.col('files').where('pid', '==', pid)); }
@@ -516,6 +523,8 @@ class DbStore {
   deleteFile(id) { return this.col('files').doc(id).delete(); }
   async getDraft(pid) { const s = await this.col('drafts').doc(pid).get(); return s.exists ? clone(s.data()) : null; }
   saveDraft(pid, o) { return this.col('drafts').doc(pid).set(o); }
+  async getDeck(pid) { const s = await this.col('decks').doc(pid).get(); return s.exists ? clone(s.data()) : null; }
+  saveDeck(pid, o) { return this.col('decks').doc(pid).set(clone(o)); }
 }
 class LocalStore {
   rd(k, d) { try { return JSON.parse(localStorage.getItem('ss:' + k)) ?? d; } catch (e) { return d; } }
@@ -532,6 +541,8 @@ class LocalStore {
   async saveFile(f) { const a = this.rd('files:' + f.pid, []).filter(x => x.id !== f.id); a.push(clone(f)); this.wr('files:' + f.pid, a); }
   async deleteFile(id, pid) { pid = pid || S.cur?.id; this.wr('files:' + pid, this.rd('files:' + pid, []).filter(x => x.id !== id)); }
   async getDraft(pid) { return this.rd('draft:' + pid, null); }
+  async getDeck(pid) { return this.rd('deck:' + pid, null); }
+  async saveDeck(pid, o) { this.wr('deck:' + pid, o); }
   async saveDraft(pid, o) { this.wr('draft:' + pid, o); }
 }
 
@@ -605,6 +616,7 @@ async function openProject(id) {
 }
 
 /* ============ project create / delete ============ */
+
 function newProjectModal() { return createProject('', ''); }
 function legacyNewProjectModal() {
   const c = h('input', { type: 'text', placeholder: 'e.g. customer or company name' });
@@ -699,9 +711,126 @@ function renderTop() {
         return h('button', { class: 'tab' + (S.tab === k ? ' on' : '') + (locked ? ' locked' : ''), role: 'tab', 'aria-selected': String(S.tab === k), 'aria-disabled': String(locked), title: locked ? 'Approve the draft (Actions, Approve Draft) to unlock the staffing estimator' : '', onclick: () => { if (locked) { toast('Approve the draft first, from the Actions menu on Solution Design'); return; } S.tab = k; renderTop(); renderPage(); } }, k === 'inputs' ? '1 · Inputs' : k === 'draft' ? '2 · Solution Design' : k === 'staffing' ? '3 · Staffing Estimator' : '4 · Presentation'); })));
   renderSaveStatus();
 }
+/* ===== Presentation tab (proposal brief) =====
+   The app only collects and pre-fills the brief. The deck itself (structure, slide text, layout options) is built by a Claude session
+   with the Proposal Builder skill (anthropic-skills:proposal-builder) from the saved brief, and published as its own page. */
+function propState() { const d = S.draft; if (!d.proposal) d.proposal = { intake: { audience: '', why_now: '', success: '', decision_makers: '', competitors: '', differentiators: '', signers: '', style: 'both' }, themes: [], titles: [], title: '', letter: '', toc: [] }; const P = d.proposal; P.intake = P.intake || {}; P.themes = A_(P.themes); P.titles = A_(P.titles); P.toc = A_(P.toc); return P; }
+function propContext() {
+  const d = S.draft, p = S.cur; const s1 = d.s1 || {}; const s2 = d.s2 || {};
+  const pil = A_(s2.pillars).map(x => '- ' + S_(x.title) + ': ' + S_(x.description)).join('\n');
+  return `<scoping_design>\nCustomer: ${p.customer}\nImplementation: ${p.impl}\nSolution overview: ${S_(s1.summary)}\nKey capabilities:\n${T_(s1.capabilities)}\nEngagement pillars:\n${pil}\n</scoping_design>\n\n` + buildSources().text;
+}
+async function propAsk(prompt, key) {
+  const st = S.pstate = S.pstate || {}; st.busy = key; st.err = ''; presentationRefresh();
+  try {
+    const sample = await getSample();
+    const out = await sample(prompt, { modelTier: 'complex', cache: false });
+    if (out.truncated) throw new Error('The response was cut off. Try again.');
+    return parseJson(out.text);
+  } catch (e) { st.err = (e && e.message) || 'Something went wrong.'; return null; } finally { st.busy = ''; presentationRefresh(); }
+}
+
+const PROP_FIELDS = [
+  ['audience', 'Audience and decision makers', 'Who reads and decides, and what criteria they use'],
+  ['why_now', 'Why now', 'The moment or pressure behind this program'],
+  ['success', 'Success in the customer\'s own words', 'Quotes or phrases from the customer'],
+  ['success_measures', 'Success measures: baseline and target for each outcome', 'Current baseline and target for each outcome, as the customer would state them'],
+  ['competitors', 'Competitors', ''],
+  ['differentiators', 'Our differentiators and proof', 'Programs, metrics and client references you can stand behind, one per win theme'],
+  ['signers', 'Letter signers (3 to 5, names and titles)', 'e.g. Name, Title'],
+  ['overview', 'For Our Overview', 'Domain, four headline metrics, completed programs, accelerators, published content'],
+  ['team', 'Proposed team', 'Names, titles and workstreams for executive sponsors, program leadership and delivery'],
+  ['delivery_model', 'Delivery model and AI tools', 'Model name and the AI tools used in each phase'],
+  ['timeline', 'Timeline and governance', 'Target go-live, phase start, steering cadence, named customer sponsors'],
+  ['commercials', 'Pricing model and licensing', 'Fixed fee, time and materials or milestones; whether licensing is in or out; who procures it'],
+  ['appendix', 'Appendix and optional slides', 'Customer documents to include, and whether to add the sprint plan and tools slides'],
+  ['brand', 'Customer brand cues for the personalized deck', 'Logo, primary colors, motifs, terminology the customer uses'],
+  ['investment', 'Investment summary (from the staffing estimate)', 'Effort, duration, team shape, key assumptions']];
+
+function propEstText() {
+  const e = (S.draft || {}).est; if (!e) return '';
+  const tabs = A_((e.sheet || {}).tabs), snap = (tabs[tabs.length - 1] || {}).snap || {}; const n = e.notes || {};
+  const fmt = v => Number(v).toLocaleString('en-US');
+  const L = [];
+  if (snap.hours) L.push('Estimated effort: ' + fmt(snap.hours) + ' hours over about ' + (snap.weeks || '?') + ' weeks' + (snap.cost ? ', estimated cost USD ' + fmt(snap.cost) + ' (no contingency)' : '') + '.');
+  if (A_(snap.roles).length) L.push('Team: ' + A_(snap.roles).join('; ') + '.');
+  if (A_(n.assumptions).length) L.push('Key assumptions: ' + A_(n.assumptions).slice(0, 6).map(S_).join(' '));
+  if (A_(n.tbds).length) L.push('Open items that could change the estimate: ' + A_(n.tbds).slice(0, 6).map(S_).join(' '));
+  return L.join('\n');
+}
+async function propPrefill(all) {
+  const P = propState(), st = S.pstate = S.pstate || {}; P.prefilled = true;
+  const o = await propAsk(`${common('full').split('SOURCE RULES')[0]}SOURCE RULES
+- <scoping_notes> are authoritative; <client_documents> are supporting. Fill each field ONLY from facts in the sources. Write every value as presentation-ready copy that can go on a slide or into the letter as is: customer-first, plain, specific, no commentary about the sources and no first-person remarks. Use short lines starting with "- " where a list reads better. Never invent people, names, metrics, quotes, competitors, programs or proof. When a field cannot be filled from the sources, write one short [GAP: specific question for the author]. Quote the customer's own words where the sources contain them.
+- <staffing_estimate> is the approved effort and team shape. Use it for the team field (roles and workstreams only, never invented names), the timeline field (start date and duration) and commercials. Do not state any price.
+- For delivery_model, propose the default name "The Torrent Momentum Model" and mark it [GAP: confirm model name and AI tools per phase].
+- success_measures: for each outcome in the sources give the baseline and target the customer states; where none is stated write one [GAP: ...] per outcome.
+
+TASK: Pre-fill the proposal brief for ${p0()}. Each value is 1 to 4 plain sentences or short lines. Fields:
+${PROP_FIELDS.filter(f => f[0] !== 'investment').map(f => '- ' + f[0] + ': ' + f[1] + (f[2] ? ' (' + f[2] + ')' : '')).join('\n')}
+Return ONLY JSON with exactly those keys as strings.
+
+<staffing_estimate>\n${propEstText() || '(no estimate yet)'}${((S.draft.est || {}).inputs || {}).start ? '\nPlanned start: ' + S.draft.est.inputs.start : ''}\n</staffing_estimate>\n\n${propContext()}`, 'prefill');
+  if (!o) return false;
+  PROP_FIELDS.forEach(f => { const v = f[0] === 'investment' ? propEstText() : S_(o[f[0]]).trim(); if (v && (all || !(P.intake[f[0]] || '').trim())) P.intake[f[0]] = v; });
+  presentationSave(); return true;
+}
+function p0() { return S.cur.customer || 'the customer'; }
+const DECK_STEPS = ['Request received', 'Reading the saved brief', 'Gathering template assets', 'Cover and brand', 'Letter and contents', 'Section 1: Executive Summary', 'Sections 2 and 3', 'Sections 4 to 7 and Appendix', 'Layout options for your review', 'Publishing the deck page'];
+function progressBar(pct, ok) { return h('div', { class: 'pbar' + (ok ? ' ok' : ''), role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, h('i', { style: 'width:' + Math.max(2, Math.min(100, pct)) + '%' })); }
+function deckProgressNode() {
+  const D = S.deck && S.deck.pid === S.cur.id ? S.deck : null, P = (S.draft && S.draft.proposal) || {};
+  if (!P.handoff && !D) return h('span');
+  const steps = A_(D && D.steps).length ? D.steps : DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' }));
+  const status = (D && D.status) || 'requested';
+  const done = steps.filter(x => x.state === 'done').length; const pct = status === 'ready' ? 100 : status === 'requested' ? 0 : (D && typeof D.pct === 'number' ? D.pct : Math.round(done / steps.length * 100));
+  const label = status === 'ready' ? 'Deck ready' : status === 'failed' ? 'Deck build stopped' : status === 'requested' ? 'Requested. Not started yet: paste the copied line to Claude in the project chat' : 'Building the deck';
+  return h('div', { id: 'deck-prog', style: 'margin-top:12px' },
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { class: 'small' }, label), h('span', { class: 'small muted' }, pct + '%' + (D && D.updated ? ' · updated ' + new Date(D.updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''))),
+    progressBar(pct, status === 'ready'),
+    D && D.note ? h('div', { class: 'small', style: 'margin-top:6px' }, D.note) : null,
+    h('div', { style: 'margin-top:6px' }, steps.map(x => h('div', { class: 'pstep ' + (x.state || 'todo') }, h('span', {}, x.state === 'done' ? '✓' : x.state === 'active' ? '●' : '○'), h('span', {}, x.name)))));
+}
+async function deckPoll() {
+  const P = S.draft && S.draft.proposal; if (!P || !P.handoff || !S.store || !S.store.getDeck) return;
+  const pid = S.cur.id; clearTimeout(deckPoll.t);
+  try {
+    const D = await S.store.getDeck(pid);
+    if (S.cur && S.cur.id === pid) {
+      if (D && JSON.stringify(D) !== JSON.stringify(S.deck)) { S.deck = D; if (D.link && /^https:\/\//.test(D.link) && !P.link) { P.link = D.link; queueDraft(); if (S.tab === 'presentation') renderPage(); }
+        const n = $('#deck-prog'); if (n) n.replaceWith(deckProgressNode()); }
+      if (!D || (D.status !== 'ready' && D.status !== 'failed')) deckPoll.t = setTimeout(() => { if (S.tab === 'presentation') deckPoll(); }, 6000);
+    }
+  } catch (e) { deckPoll.t = setTimeout(deckPoll, 15000); }
+}
+function presentationSave() { queueDraft(); presentationRefresh(); }
+function presentationRefresh() { if (S.tab === 'presentation') renderPage(); }
+function propPackage() { const P = propState(), p = S.cur, d = S.draft; return { customer: p.customer, implementation: p.impl, brief: P.intake, scoping: { summary: S_((d.s1 || {}).summary), pillars: A_((d.s2 || {}).pillars).map(x => ({ title: S_(x.title), description: S_(x.description) })) }, estimate: propEstText(), generated: new Date().toISOString() }; }
 function presentationView() {
-  return h('div', { class: 'empty' }, h('h2', {}, 'Customer Presentation'),
-    h('p', {}, 'Build a customer-facing presentation from your approved scoping and staffing estimate. Coming soon.'));
+  const d = S.draft, p = S.cur, st = S.pstate = S.pstate || {};
+  if (!d) return h('div', { class: 'empty' }, h('h2', {}, 'Customer Presentation'), h('p', {}, 'Generate and approve the scoping draft first. The proposal is built from it.'));
+  const P = propState(), busy = !!st.busy, I = P.intake;
+  if (P.handoff && S.deckPolling !== S.cur.id) { S.deckPolling = S.cur.id; setTimeout(deckPoll, 0); }
+  const missing = PROP_FIELDS.some(f => f[0] !== 'investment' && P.intake[f[0]] === undefined);
+  if ((!P.prefilled || (missing && st.autoFor !== S.cur.id)) && !busy) { st.autoFor = S.cur.id; setTimeout(() => { if (!(S.pstate && S.pstate.busy)) propPrefill(false); }, 0); }
+  const fld = (k, label, ph, rows) => h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, label), h('textarea', { rows: rows || 2, placeholder: ph || '', oninput: e => { I[k] = e.target.value; queueDraft(); } }, I[k] || ''));
+  const out = [h('div', { class: 'card' }, h('h2', {}, 'Proposal Brief'),
+    h('p', { class: 'hint' }, 'Claude pre-fills these from your notes, documents and the earlier tabs. Edit anything, then request the deck. Items it could not find are marked [GAP: question] for you to answer; nothing is invented.'),
+    PROP_FIELDS.map(f => fld(f[0], f[1], f[2], ['team', 'overview', 'success_measures', 'investment', 'timeline', 'delivery_model'].includes(f[0]) ? 3 : 2)),
+    h('label', { class: 'fld', style: 'display:block;margin-top:10px' }, h('span', { class: 'small', style: 'font-weight:600' }, 'Deck style'), h('select', { onchange: e => { I.style = e.target.value; queueDraft(); } }, [['both', 'Torrent Standard and Customer Branded'], ['standard', 'Torrent Standard'], ['personalized', 'Customer Branded']].map(o => h('option', { value: o[0], selected: (I.style || 'both') === o[0] }, o[1])))),
+    h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('button', { class: 'btn sm', disabled: busy, onclick: () => propPrefill(false) }, st.busy === 'prefill' ? 'Reading sources…' : 'Fill Empty Fields From Sources'), h('button', { class: 'btn sm', disabled: busy, onclick: () => askConfirm('Replace every field above with a fresh pre-fill from the sources? Your edits are lost.', () => propPrefill(true), 'Replace') }, 'Redo All Fields')),
+    null)];
+  if (st.err) out.push(h('div', { class: 'banner', role: 'alert' }, st.err));
+  {
+    out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
+      h('p', { class: 'hint' }, 'Everything Claude needs is on this page. Claude reads it as saved, builds the proposal as its own deck page in the Proposal Builder format, and shows the slide layout choices there so you can pick them visually. Comment on that page and send to Claude to have edits made in place.'),
+      h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('button', { class: 'btn primary', onclick: () => { P.handoff = Date.now(); S.deck = { pid: S.cur.id, status: 'requested', pct: 0, steps: DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' })), updated: Date.now() }; try { S.store.saveDeck && S.store.saveDeck(S.cur.id, S.deck); } catch (e) {} presentationSave(); deckPoll(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief).', 'Copied. Paste it to Claude in the project chat.'); } }, P.handoff ? 'Re-Build Deck' : 'Build Deck'),
+        h('button', { class: 'btn', onclick: () => saveDownload((p.customer || 'proposal').replace(/\W+/g, '_') + '_proposal_package.json', JSON.stringify(propPackage(), null, 2), 'application/json') }, 'Download Package')),
+      deckProgressNode(),
+      P.handoff ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Requested. Paste the copied line to Claude in the project chat. Your edits above are saved, so Claude always builds from the latest version.') : null,
+      /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:12px' }, h('a', { class: 'btn primary', style: 'display:inline-block;text-decoration:none', href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the Proposal Deck ↗')) : null));
+  }
+  return h('div', {}, out);
 }
 function renderPage() {
   const pg = $('#page'); const y = window.scrollY;
@@ -709,7 +838,7 @@ function renderPage() {
   if (!S.cur) {
     pg.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, S.kind === 'connecting' ? 'Connecting…' : 'Start your first scoping project'),
       h('p', {}, 'Create a project per client. Add your scoping notes and any client documents, then generate the three scoping sections.'),
-      S.store ? h('button', { class: 'btn primary', onclick: newProjectModal }, '+ New Project') : null));
+      S.store ? h('div', { class: 'row', style: 'gap:8px;justify-content:center' }, h('button', { class: 'btn primary', onclick: newProjectModal }, '+ New Project')) : null));
     return;
   }
   if (S.tab === 'staffing' && !(S.draft && S.draft.approved)) S.tab = 'draft';
