@@ -803,19 +803,21 @@ Return ONLY JSON. Each key maps to an object {"text": "the value in that field's
   presentationSave(); return true;
 }
 function p0() { return S.cur.customer || 'the customer'; }
-const DECK_STEPS = ['Request received', 'Reading the saved brief', 'Gathering template assets', 'Cover and brand', 'Letter and contents', 'Section 1: Executive Summary', 'Sections 2 and 3', 'Sections 4 to 7 and Appendix', 'Layout options for your review', 'Publishing the deck page'];
+const DECK_STEPS = ['Request Received', 'Building Deck', 'Complete'];
 function progressBar(pct, ok) { return h('div', { class: 'pbar' + (ok ? ' ok' : ''), role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, h('i', { style: 'width:' + Math.max(2, Math.min(100, pct)) + '%' })); }
 function deckProgressNode() {
   const D = S.deck && S.deck.pid === S.cur.id ? S.deck : null, P = (S.draft && S.draft.proposal) || {};
   if (!P.handoff && !D) return h('span');
-  const steps = A_(D && D.steps).length ? D.steps : DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' }));
   const status = (D && D.status) || 'requested';
-  const done = steps.filter(x => x.state === 'done').length; const pct = status === 'ready' ? 100 : status === 'requested' ? 0 : (D && typeof D.pct === 'number' ? D.pct : Math.round(done / steps.length * 100));
+  const steps = DECK_STEPS.map((n, i) => ({ name: n, state: status === 'ready' ? 'done' : status === 'requested' ? (i === 0 ? 'done' : 'todo') : (i === 0 ? 'done' : i === 1 ? 'active' : 'todo') }));
+  const deckLink = [D && D.link, P.link].find(u => /^https:\/\//.test(u || ''));
+  const pct = status === 'ready' ? 100 : status === 'requested' ? 0 : (D && typeof D.pct === 'number' ? D.pct : 50);
   const label = status === 'ready' ? 'Deck ready' : status === 'failed' ? 'Deck build stopped' : status === 'requested' ? 'Requested. Not started yet: paste the copied line to Claude in the project chat' : 'Building the deck';
   return h('div', { id: 'deck-prog', style: 'margin-top:12px' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { class: 'small' }, label), h('span', { class: 'small muted' }, pct + '%' + (D && D.updated ? ' · updated ' + new Date(D.updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''))),
     progressBar(pct, status === 'ready'),
     D && D.note ? h('div', { class: 'small', style: 'margin-top:6px' }, D.note) : null,
+    deckLink ? h('div', { style: 'margin-top:10px' }, h('a', { class: 'btn primary', style: 'display:inline-block;text-decoration:none', href: deckLink, target: '_blank', rel: 'noopener noreferrer' }, 'Open the Proposal Deck ↗')) : null,
     h('div', { style: 'margin-top:6px' }, steps.map(x => h('div', { class: 'pstep ' + (x.state || 'todo') }, h('span', {}, x.state === 'done' ? '✓' : x.state === 'active' ? '●' : '○'), h('span', {}, x.name)))));
 }
 async function deckPoll() {
@@ -901,7 +903,7 @@ function presentationView() {
     if (P.handoff || /^https:\/\//.test(P.link || '')) out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
       deckProgressNode(),
       P.handoff ? h('div', { class: 'small muted', style: 'margin-top:8px' }, h('b', {}, 'How to start the build'), h('ol', { style: 'margin:6px 0 0;padding-left:20px;line-height:1.6' }, h('li', {}, 'Build Deck has already copied the prompt. To copy it again, choose Actions, then Re-Build Deck.'), h('li', {}, 'Open a Claude chat, paste the prompt and send it.'), h('li', {}, 'Claude builds the deck. This card shows its progress, then a link to open it.'), h('li', {}, 'To change a slide, open the deck, comment on it and send the comment to Claude while your chat is open.')), h('p', { style: 'margin:8px 0 0' }, 'Your edits above are saved, so Claude always builds from the latest version.')) : null,
-      /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:12px' }, h('a', { class: 'btn primary', style: 'display:inline-block;text-decoration:none', href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the Proposal Deck ↗')) : null));
+      null));
   }
   return h('div', {}, out);
 }

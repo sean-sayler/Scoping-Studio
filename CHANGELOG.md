@@ -4,6 +4,8 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+- Presentation tab: the deck progress now shows three steps (Request Received, Building Deck, Complete) with the link to the built deck in the progress area.
+
 - Presentation tab: new Cancel Request action (Actions menu) clears a deck request that was never picked up, removing the stuck progress state.
 
 ## [1.4.0] - 2026-12-15
