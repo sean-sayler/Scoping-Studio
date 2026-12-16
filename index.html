@@ -900,7 +900,7 @@ function presentationView() {
     out.unshift(h('div', { class: 'tbar', style: 'justify-content:flex-end' }, actionMenu(busy, null, [[P.handoff ? 'Re-Build Deck' : 'Build Deck', buildGo, busy], ['Download JSON', dlPkg]].concat(P.handoff && !/^https:\/\//.test(P.link || '') ? [['Cancel Request', cancelDeck]] : []))));
     if (P.handoff || /^https:\/\//.test(P.link || '')) out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
       deckProgressNode(),
-      P.handoff ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Requested. Paste the copied line to Claude in the project chat. Your edits above are saved, so Claude always builds from the latest version.') : null,
+      P.handoff ? h('div', { class: 'small muted', style: 'margin-top:8px' }, h('b', {}, 'How to start the build'), h('ol', { style: 'margin:6px 0 0;padding-left:20px;line-height:1.6' }, h('li', {}, 'Build Deck has already copied the prompt. To copy it again, choose Actions, then Re-Build Deck.'), h('li', {}, 'Open a Claude chat, paste the prompt and send it.'), h('li', {}, 'Claude builds the deck. This card shows its progress, then a link to open it.'), h('li', {}, 'To change a slide, open the deck, comment on it and send the comment to Claude while your chat is open.')), h('p', { style: 'margin:8px 0 0' }, 'Your edits above are saved, so Claude always builds from the latest version.')) : null,
       /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:12px' }, h('a', { class: 'btn primary', style: 'display:inline-block;text-decoration:none', href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the Proposal Deck ↗')) : null));
   }
   return h('div', {}, out);
