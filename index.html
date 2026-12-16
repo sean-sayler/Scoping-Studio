@@ -527,6 +527,7 @@ class DbStore {
   saveDraft(pid, o) { return this.col('drafts').doc(pid).set(o); }
   async getDeck(pid) { const s = await this.col('decks').doc(pid).get(); return s.exists ? clone(s.data()) : null; }
   saveDeck(pid, o) { return this.col('decks').doc(pid).set(clone(o)); }
+  async deleteDeck(pid) { try { await this.col('decks').doc(pid).delete(); } catch (e) {} }
 }
 class LocalStore {
   rd(k, d) { try { return JSON.parse(localStorage.getItem('ss:' + k)) ?? d; } catch (e) { return d; } }
@@ -545,6 +546,7 @@ class LocalStore {
   async getDraft(pid) { return this.rd('draft:' + pid, null); }
   async getDeck(pid) { return this.rd('deck:' + pid, null); }
   async saveDeck(pid, o) { this.wr('deck:' + pid, o); }
+  async deleteDeck(pid) { try { localStorage.removeItem('ss:deck:' + pid); } catch (e) {} }
   async saveDraft(pid, o) { this.wr('draft:' + pid, o); }
 }
 
@@ -801,19 +803,21 @@ Return ONLY JSON. Each key maps to an object {"text": "the value in that field's
   presentationSave(); return true;
 }
 function p0() { return S.cur.customer || 'the customer'; }
-const DECK_STEPS = ['Request received', 'Reading the saved brief', 'Gathering template assets', 'Cover and brand', 'Letter and contents', 'Section 1: Executive Summary', 'Sections 2 and 3', 'Sections 4 to 7 and Appendix', 'Layout options for your review', 'Publishing the deck page'];
+const DECK_STEPS = ['Request Received', 'Building Deck', 'Complete'];
 function progressBar(pct, ok) { return h('div', { class: 'pbar' + (ok ? ' ok' : ''), role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, h('i', { style: 'width:' + Math.max(2, Math.min(100, pct)) + '%' })); }
 function deckProgressNode() {
   const D = S.deck && S.deck.pid === S.cur.id ? S.deck : null, P = (S.draft && S.draft.proposal) || {};
   if (!P.handoff && !D) return h('span');
-  const steps = A_(D && D.steps).length ? D.steps : DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' }));
   const status = (D && D.status) || 'requested';
-  const done = steps.filter(x => x.state === 'done').length; const pct = status === 'ready' ? 100 : status === 'requested' ? 0 : (D && typeof D.pct === 'number' ? D.pct : Math.round(done / steps.length * 100));
+  const steps = DECK_STEPS.map((n, i) => ({ name: n, state: status === 'ready' ? 'done' : status === 'requested' ? (i === 0 ? 'done' : 'todo') : (i === 0 ? 'done' : i === 1 ? 'active' : 'todo') }));
+  const deckLink = [D && D.link, P.link].find(u => /^https:\/\//.test(u || ''));
+  const pct = status === 'ready' ? 100 : status === 'requested' ? 0 : (D && typeof D.pct === 'number' ? D.pct : 50);
   const label = status === 'ready' ? 'Deck ready' : status === 'failed' ? 'Deck build stopped' : status === 'requested' ? 'Requested. Not started yet: paste the copied line to Claude in the project chat' : 'Building the deck';
   return h('div', { id: 'deck-prog', style: 'margin-top:12px' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { class: 'small' }, label), h('span', { class: 'small muted' }, pct + '%' + (D && D.updated ? ' · updated ' + new Date(D.updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''))),
     progressBar(pct, status === 'ready'),
     D && D.note ? h('div', { class: 'small', style: 'margin-top:6px' }, D.note) : null,
+    deckLink ? h('div', { style: 'margin-top:10px' }, h('a', { class: 'btn primary', style: 'display:inline-block;text-decoration:none', href: deckLink, target: '_blank', rel: 'noopener noreferrer' }, 'Open the Proposal Deck ↗')) : null,
     h('div', { style: 'margin-top:6px' }, steps.map(x => h('div', { class: 'pstep ' + (x.state || 'todo') }, h('span', {}, x.state === 'done' ? '✓' : x.state === 'active' ? '●' : '○'), h('span', {}, x.name)))));
 }
 async function deckPoll() {
@@ -828,6 +832,7 @@ async function deckPoll() {
     }
   } catch (e) { deckPoll.t = setTimeout(deckPoll, 15000); }
 }
+function cancelDeck() { const P = S.draft && S.draft.proposal; if (!P) return; clearTimeout(deckPoll.t); delete P.handoff; S.deck = null; try { S.store.deleteDeck && S.store.deleteDeck(S.cur.id); } catch (e) {} presentationSave(); toast('Deck request cancelled'); }
 function presentationSave() { queueDraft(); presentationRefresh(); }
 function presentationRefresh() { if (S.tab === 'presentation') renderPage(); }
 function todayISO() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
@@ -894,11 +899,11 @@ function presentationView() {
   {
     const buildGo = () => { propSync(P); P.handoff = Date.now(); S.deck = { pid: S.cur.id, status: 'requested', pct: 0, steps: DECK_STEPS.map((n, i) => ({ name: n, state: i === 0 ? 'done' : 'todo' })), updated: Date.now() }; try { S.store.saveDeck && S.store.saveDeck(S.cur.id, S.deck); } catch (e) {} presentationSave(); deckPoll(); copyText('Build the proposal deck for ' + (p.customer || 'this project') + ' (Presentation tab, saved brief). Base the deck on all three tabs saved for this project: the inputs (notes and documents), the solution design and the staffing estimate; read them from the app, and take why now, the customer own words, goals with numbers and decision makers from those first. In the builder, ask only for what they do not state: signers, Torrent overview and proof, delivery model, appendix choices, brand cues and competitors. Pricing and investment come from the Investment Summary in the brief, which is built from the staffing estimate; do not ask the user for pricing.', 'Copied. Paste it to Claude in the project chat.'); };
     const dlPkg = () => saveDownload((p.customer || 'proposal').replace(/\W+/g, '_') + '_proposal_package.json', JSON.stringify(propPackage(), null, 2), 'application/json');
-    out.unshift(h('div', { class: 'tbar', style: 'justify-content:flex-end' }, actionMenu(busy, null, [[P.handoff ? 'Re-Build Deck' : 'Build Deck', buildGo, busy], ['Download JSON', dlPkg]])));
+    out.unshift(h('div', { class: 'tbar', style: 'justify-content:flex-end' }, actionMenu(busy, null, [[P.handoff ? 'Re-Build Deck' : 'Build Deck', buildGo, busy], ['Download JSON', dlPkg]].concat(P.handoff && !/^https:\/\//.test(P.link || '') ? [['Cancel Request', cancelDeck]] : []))));
     if (P.handoff || /^https:\/\//.test(P.link || '')) out.push(h('div', { class: 'card' }, h('h2', {}, 'Build the Deck'),
       deckProgressNode(),
-      P.handoff ? h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Requested. Paste the copied line to Claude in the project chat. Your edits above are saved, so Claude always builds from the latest version.') : null,
-      /^https:\/\//.test(P.link || '') ? h('div', { style: 'margin-top:12px' }, h('a', { class: 'btn primary', style: 'display:inline-block;text-decoration:none', href: P.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the Proposal Deck ↗')) : null));
+      P.handoff ? h('div', { class: 'small muted', style: 'margin-top:8px' }, h('b', {}, 'How to start the build'), h('ol', { style: 'margin:6px 0 0;padding-left:20px;line-height:1.6' }, h('li', {}, 'Build Deck has already copied the prompt. To copy it again, choose Actions, then Re-Build Deck.'), h('li', {}, 'Open a Claude chat, paste the prompt and send it.'), h('li', {}, 'Claude builds the deck. This card shows its progress, then a link to open it.'), h('li', {}, 'To change a slide, open the deck, comment on it and send the comment to Claude while your chat is open.')), h('p', { style: 'margin:8px 0 0' }, 'Your edits above are saved, so Claude always builds from the latest version.')) : null,
+      null));
   }
   return h('div', {}, out);
 }
