@@ -4,6 +4,7 @@ All notable changes to Scoping Studio. Newest first. Each release is tagged `vX.
 
 ## [Unreleased]
 
+- Revenue Cloud Foundations: whenever Revenue Cloud is in play, the Solution Design prompt addresses the Revenue Cloud areas (catalog, pricing, rules, quoting, approvals, orders, billing, usage, asset changes, APIs) with GAP markers for anything the sources leave open, the Salesforce Help searches cover them, and the estimator sizes them as separate work items with the usual sizing method. No stored data or team rule changes.
 - Presentation tab: deck progress now shows three steps (Request Received, Building Deck, Complete) with the Open the Proposal Deck link inside the progress block.
 - Presentation tab: added a "How to start the build" checklist, and a Cancel Request action that clears a pending deck request.
 
