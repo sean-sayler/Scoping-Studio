@@ -1239,6 +1239,16 @@ SOURCE RULES
 ${mode === 'outline' ? 'DEPTH: OUTLINE. Every prose field except the summary is 2-4 terse bullets, each on its own line starting with "- ". No paragraphs. The summary stays a 3-4 sentence executive overview.' : 'DEPTH: FULL DRAFT. Write complete, client-ready prose. The summary is a short executive overview; capabilities, data model and integrations stay concise bullets as specified in the schema.'}
 OUTPUT: Return ONLY one valid JSON object. No markdown fences, no commentary. Escape newlines inside strings as \\n.`;
 }
+/* Revenue Cloud Foundations: applied automatically whenever Revenue Cloud is in play (sources, implementation, clouds in scope or the design) */
+const RCF_RE = /revenue cloud|revenue lifecycle|\bRLM\b|\bCPQ\b|salesforce billing|subscription management/i;
+const rcfOn = (...t) => RCF_RE.test(t.map(S_).join('\n'));
+const RCF_AREAS = `Product catalog (products vs attributes, bundles and cardinality, selling models, classifications, catalogs and categories); pricing (price books, pricing procedures and recipes, discounts, adjustment schedules, proration); configuration rules for bundles (constraint models); quoting and the transaction line editor; approvals; quote-to-order and fulfillment orchestration (DRO); contracts and renewals; asset lifecycle changes (amend, swap, cancel, renew); billing and invoicing; usage and rating; Revenue Cloud APIs and integration points`;
+const rcfDesign = () => `
+REVENUE CLOUD FOUNDATIONS (applies because Revenue Cloud is in play): where the sources support it, the design must address how these areas are met: ${RCF_AREAS}. Cover each area the sources touch. Write [GAP: specific question] for an area the sources leave open that the design needs. Do NOT add an area the sources and stated implementation do not call for (for example billing or usage when no one mentioned them), and do not invent products, volumes, rules or integrations. Where the sources name a cloud product, name it exactly.
+`;
+const rcfSizing = () => `
+REVENUE CLOUD FOUNDATIONS (applies because Revenue Cloud is in play): size Revenue Cloud work as separate work items per area the Solution Design commits to, not as generic configuration. Areas: ${RCF_AREAS}. Size each with the same bottom-up method and documentation grounding as everything else (no fixed hours). Size drivers to look for: number of products and bundles, selling models, pricing and discount complexity, number of configuration rules, approval matrix size, whether billing or usage is in scope, amend and renew scenarios, fulfillment steps, integrations and data to migrate (catalog, price books, assets, contracts). An area the design leaves open or marks as a GAP, future or optional is NOT sized: list it in tbds with what it would add. Note in drivers.notes that Revenue Cloud is in scope.
+`;
 function promptS1(d, src, rev) {
   return `${common(d.mode)}
 
@@ -1254,7 +1264,7 @@ TASK: SECTION 1 — SOLUTION DESIGN. Describe how the solution will be architect
  "design_points":[{"point":"a design decision","rationale":"one line tied to a business need"}]
 }
 Glossary: 6-15 canonical names for capabilities, systems and key objects that appear in the sources. Design points: 3-7.
-
+${rcfOn(src.text, d.impl) ? rcfDesign() : ''}
 ${src.text}
 ${rev(d, 's1')}`;
 }
@@ -1636,7 +1646,7 @@ async function docsSearch(mcp, q) {
 function promptDocQueries(d, E) {
   return `You are preparing to size a Salesforce implementation. Write the searches to run against the official Salesforce Help documentation so each capability, integration and data topic in the approved Solution Design can be sized from what the platform actually provides.
 
-Write 8 to 12 searches. Each is a complete natural-language question (full sentences beat keywords) about one capability, process, integration pattern, data migration topic, or platform limit that drives effort: is it out-of-the-box, configuration or custom build; which standard objects apply; licensing or add-on dependencies; limits; setup steps. Cover the whole design, not just one area.
+Write 8 to 12 searches. Each is a complete natural-language question (full sentences beat keywords) about one capability, process, integration pattern, data migration topic, or platform limit that drives effort: is it out-of-the-box, configuration or custom build; which standard objects apply; licensing or add-on dependencies; limits; setup steps. Cover the whole design, not just one area.${rcfOn(designText(d), d.impl, E.inputs && E.inputs.clouds) ? '\nRevenue Cloud is in play: include searches for each Revenue Cloud area the design commits to (product catalog and bundles, pricing and discounts, quoting, approvals, orders and fulfillment, billing, usage, asset amend/renew, APIs), using Revenue Cloud terms.' : ''}
 Optional "collection" scopes a search to one docs area, as "area/subarea" with a slash. Known areas: admin/ind (Life Sciences Cloud and other industries), admin/ai (Agentforce), developer/lwc, legacydeveloper/apexref, admin/release-notes. Omit it when unsure.
 
 CUSTOMER: ${d.customer}; IMPLEMENTATION: ${d.impl}
@@ -1862,7 +1872,7 @@ TASK: Break the approved Solution Design into work items and size each one, bott
 - Rate the overall project complexity as low, medium or high in drivers.complexity. Low: one cloud or a few capabilities, at most one simple integration, one market and persona group, no migration. Medium: several capabilities, 2 to 3 integrations or a migration, a few personas. High: multiple clouds or markets, 4 or more integrations, a complex migration, heavy compliance or high adoption risk. The app uses this to judge whether the number of sprints is reasonable.
 - If a supporting document mentions something the Solution Design does not (an extra integration, another market), do NOT add it to the items: list it in scope_gaps. When sources disagree, list it in conflicts with the source you followed.
 - Size an integration ONLY when the Solution Design commits to it. An integration the design marks as an open question, a GAP, future, optional or "no integration at launch" is NOT sized as a work item: list it in tbds with a note of what it would add, and do not count it in drivers.integrations. The Integration category is only for committed integrations between Salesforce and other systems.
-- Anything you cannot confirm is a TBD; list the assumptions you made where optional inputs were not given.
+- Anything you cannot confirm is a TBD; list the assumptions you made where optional inputs were not given.${rcfOn(designText(d), d.impl, E.inputs && E.inputs.clouds) ? rcfSizing() : ''}
 
 PROJECT INPUTS
 ${inputsText(E.inputs)}
